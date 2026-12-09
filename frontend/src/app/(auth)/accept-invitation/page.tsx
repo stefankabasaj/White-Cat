@@ -23,8 +23,7 @@ export default function AcceptInvitationPage() {
 
 function AcceptInvitation() {
   const fromUrl = useSearchParams().get("token") ?? "";
-  // The token arrives in the URL, is kept in memory, and is then removed from the address bar so it does not
-  // linger in browser history, screenshots or copied links.
+  // Retain the token in memory and remove it from the address bar.
   const [kept, setKept] = useState(fromUrl);
   if (fromUrl && fromUrl !== kept) setKept(fromUrl);
   const token = fromUrl || kept;
@@ -45,7 +44,7 @@ function AcceptInvitation() {
     retry: false,
   });
 
-  if (!token || (lookup.error instanceof ApiError && lookup.error.status === 404)) {
+  if (!token || (lookup.error instanceof ApiError && [404, 410].includes(lookup.error.status))) {
     return (
       <AuthCard title="Invitation not found" description="This link is invalid, expired or has already been used.">
         <Link href="/login" className="text-[13px] font-medium text-fg hover:underline">

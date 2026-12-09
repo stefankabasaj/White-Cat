@@ -67,7 +67,7 @@ const ACTION_LABELS: Record<string, string> = {
   "member.role_changed": "Changed a member's role",
   "member.removed": "Removed a member",
   "member.left": "Left the organization",
-  "invitation.created": "Sent an invitation",
+  "invitation.created": "Created an invitation",
   "invitation.revoked": "Revoked an invitation",
   "invitation.accepted": "Joined the organization",
   "company.created": "Created a company",

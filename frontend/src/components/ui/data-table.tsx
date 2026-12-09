@@ -120,7 +120,10 @@ export function DataTable<T>({
                       onKeyDown={
                         onRowClick
                           ? (event) => {
-                              if (event.key === "Enter") onRowClick(row);
+                              if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                                event.preventDefault();
+                                onRowClick(row);
+                              }
                             }
                           : undefined
                       }
@@ -147,7 +150,7 @@ export function DataTable<T>({
 }
 
 function Pagination({ page, size, totalItems, totalPages, onChange }: PageState) {
-  const from = page * size + 1;
+  const from = Math.min(page * size + 1, totalItems);
   const to = Math.min((page + 1) * size, totalItems);
   return (
     <div className="flex items-center justify-between gap-3 border-t border-border bg-surface px-4 py-2 text-xs text-fg-subtle">

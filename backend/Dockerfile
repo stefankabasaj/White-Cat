@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
-# resolve dependencies first so they are cached until pom.xml changes
+# Cache dependencies between builds.
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY src src
