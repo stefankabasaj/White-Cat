@@ -7,6 +7,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -30,7 +31,7 @@ final class AiProposals {
             if (projectId == null || title.isEmpty() || !projectExists.test(projectId)) {
                 continue;
             }
-            if (!seenTasks.add(projectId + "|" + title.toLowerCase())) {
+            if (!seenTasks.add(projectId + "|" + title.toLowerCase(Locale.ROOT))) {
                 continue;
             }
             String description = AiContextFormatter.clean(action.description(), 2000);
@@ -55,7 +56,7 @@ final class AiProposals {
     private static TaskPriority parsePriority(String value) {
         if (value != null) {
             try {
-                return TaskPriority.valueOf(value.strip().toUpperCase());
+                return TaskPriority.valueOf(value.strip().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException ignored) {
                 // Unknown priorities use the default.
             }

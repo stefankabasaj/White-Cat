@@ -56,6 +56,20 @@ class RolesAndInvitationsIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void revokedInvitationCannotBeAccepted() throws Exception {
+        Account owner = register();
+        String email = uniqueEmail();
+        String token = invite(owner, email, "MEMBER");
+        JsonNode open = read(call(owner, get("/api/organization/invitations"), null).andExpect(status().isOk()));
+        call(owner, delete("/api/organization/invitations/" + open.get(0).get("id").asText()), null)
+                .andExpect(status().isNoContent());
+        call(null, post("/api/auth/accept-invitation"),
+                Map.of("token", token, "fullName", "Invited User", "password", PASSWORD))
+                .andExpect(status().isGone());
+        assertThat(read(call(owner, get("/api/organization/members"), null))).hasSize(1);
+    }
+
+    @Test
     void seatLimitOfTheFreePlanIsEnforcedIncludingPendingInvitations() throws Exception {
         Account owner = register();
         invite(owner, uniqueEmail(), "MEMBER");

@@ -21,7 +21,8 @@
 -- spent this month
             select coalesce(sum(amount), 0)
             from expenses
-            where organization_id = :org and expense_date >= date_trunc('month', now())::date;
+            where organization_id = :org and expense_date >= date_trunc('month', now())::date
+              and expense_date < (date_trunc('month', now()) + interval '1 month')::date;
 
 -- six months
             with totals as (

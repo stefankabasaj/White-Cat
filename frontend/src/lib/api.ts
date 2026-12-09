@@ -22,6 +22,7 @@ type SessionListener = (session: AuthResponse | null) => void;
 
 let accessToken: string | null = null;
 let sessionScope: string | null = null;
+let sessionRevision = 0;
 
 function scopeOf(session: AuthResponse | null): string | null {
   return session ? `${session.me.user.id}:${session.me.organization.id}` : null;
@@ -36,6 +37,7 @@ export function onSessionChange(listener: SessionListener): () => void {
 }
 
 export function setSession(session: AuthResponse | null): void {
+  sessionRevision += 1;
   accessToken = session?.accessToken ?? null;
   sessionScope = scopeOf(session);
   listeners.forEach((listener) => listener(session));
@@ -46,25 +48,30 @@ let inflightRefresh: Promise<AuthResponse | null> | null = null;
 /** Concurrent callers share the same refresh request. */
 export function refreshSession(): Promise<AuthResponse | null> {
   if (!inflightRefresh) {
+    const revision = sessionRevision;
     inflightRefresh = (async () => {
       try {
         // Another tab may have rotated the cookie. Retry once.
         for (let attempt = 0; attempt < 2; attempt++) {
+          if (sessionRevision !== revision) return null;
           const response = await fetch("/api/auth/refresh", {
             method: "POST",
             headers: CSRF_HEADER,
             credentials: "same-origin",
             cache: "no-store",
           });
+          if (sessionRevision !== revision) return null;
           if (response.ok) {
             const session = (await response.json()) as AuthResponse;
+            if (sessionRevision !== revision) return null;
             setSession(session);
             return session;
           }
-          if (response.status !== 401 || attempt === 1) break;
+          if (response.status !== 401) return null;
+          if (attempt === 1) break;
           await new Promise((resolve) => setTimeout(resolve, 250));
         }
-        setSession(null);
+        if (sessionRevision === revision) setSession(null);
         return null;
       } catch {
         // Preserve the session on network failures.
@@ -138,6 +145,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const originalScope = sessionScope;
   let response = await send(path, options, auth);
   if (response.status === 401 && auth) {
+    if (originalScope !== sessionScope) {
+      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+    }
     const refreshed = await refreshSession();
     if (refreshed && originalScope === scopeOf(refreshed)) {
       response = await send(path, options, auth);

@@ -151,6 +151,9 @@ class FinanceFlowIT extends AbstractIntegrationTest {
         call(a, post("/api/expenses"), Map.of("description", "Hosting", "category", "SOFTWARE",
                 "amount", 150.5, "expenseDate", LocalDate.now().toString())).andExpect(status().isCreated());
 
+        call(a, post("/api/expenses"), Map.of("description", "Next month", "category", "SOFTWARE",
+                "amount", 50, "expenseDate", LocalDate.now().plusMonths(1).toString())).andExpect(status().isCreated());
+
         JsonNode summary = read(call(a, get("/api/finance/summary"), null));
         assertThat(summary.get("receivedThisMonth").decimalValue()).isEqualByComparingTo("1000.00");
         assertThat(summary.get("spentThisMonth").decimalValue()).isEqualByComparingTo("150.50");

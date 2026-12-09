@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, buildUrl, describeError, request, setSession } from "./api";
+import { ApiError, buildUrl, describeError, refreshSession, request, setSession } from "./api";
 import type { AuthResponse } from "./types";
 
 const session = (token: string): AuthResponse => ({
@@ -101,6 +101,28 @@ describe("api client", () => {
     await expect(request("/api/thing")).rejects.toBeInstanceOf(ApiError);
     expect(listener).toHaveBeenCalledWith(null);
     off();
+  });
+
+  it("preserves the session when the refresh endpoint is unavailable", async () => {
+    setSession(session("old"));
+    fetchMock.mockResolvedValueOnce(json(503, {}));
+    expect(await refreshSession()).toBeNull();
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    await request("/api/thing");
+    expect(fetchMock.mock.calls[1]?.[1]?.headers.Authorization).toBe("Bearer old");
+  });
+
+  it("ignores a refresh response after the session has changed", async () => {
+    setSession(session("old"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const refresh = refreshSession();
+    setSession(session("replacement"));
+    finish(json(200, session("stale")));
+    expect(await refresh).toBeNull();
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    await request("/api/thing");
+    expect(fetchMock.mock.calls[1]?.[1]?.headers.Authorization).toBe("Bearer replacement");
   });
 
   it("retries the refresh once when another tab won the rotation race", async () => {

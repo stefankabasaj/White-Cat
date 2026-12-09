@@ -67,7 +67,14 @@ jobs:
         run: |
           curl --fail --silent --show-error http://localhost:8080/actuator/health
           curl --fail --silent --show-error http://localhost:3000/login > /dev/null
-          curl --fail --silent --show-error http://localhost:3000/api/auth/invitations/lookup?token=invalid -o /dev/null && exit 1 || test "$?" -eq 22
+          status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' 'http://localhost:3000/api/auth/invitations/lookup?token=invalid')
+          test "$status" = 404
+          session=$(curl --fail --silent --show-error -H 'Content-Type: application/json' \
+            -d '{"email":"smoke@example.test","password":"ci-smoke-test-password","fullName":"Smoke Test","organizationName":"CI Workspace"}' \
+            http://localhost:3000/api/auth/register)
+          token=$(jq -er '.accessToken' <<< "$session")
+          curl --fail --silent --show-error -H "Authorization: Bearer $token" \
+            http://localhost:3000/api/dashboard/summary | jq -e '.empty == true'
       - name: Container logs on failure
         if: failure()
         run: docker compose logs --no-color

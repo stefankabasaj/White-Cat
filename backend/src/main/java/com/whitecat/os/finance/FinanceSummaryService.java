@@ -10,12 +10,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Plain SQL, every statement scoped by :org. Invoice totals are the sum of per-line amounts rounded to cents,
- * exactly as {@link InvoiceService} computes them. The statements are kept verbatim in
- * src/test/sql/finance_queries.sql, where they were executed on PostgreSQL 16 with a second tenant present.
- * "This month" follows the database server's clock and time zone.
- */
+/** Calculates tenant-scoped financial totals and monthly summaries. */
 @Service
 public class FinanceSummaryService {
 
@@ -45,6 +40,7 @@ public class FinanceSummaryService {
             select coalesce(sum(amount), 0)
             from expenses
             where organization_id = :org and expense_date >= date_trunc('month', now())::date
+              and expense_date < (date_trunc('month', now()) + interval '1 month')::date
             """;
 
     static final String MONTHS_SQL = TOTALS_CTE + """
