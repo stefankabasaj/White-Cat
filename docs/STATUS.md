@@ -71,8 +71,9 @@ The run order in the README is designed so such failures surface early.
   and the summary SQL were run on PostgreSQL 16; the UI (overview, invoices with a live-total line editor, expenses)
   was driven in Chromium against the mock API (31 checks pass). `FinanceFlowIT` (11 tests) has never run.
   Not built: payments/Stripe, PDF export, emailing invoices, tax, multiple currencies per invoice, recurring invoices.
-  Known limit: invoice numbers are allocated as max+1 per organization; two simultaneous creates can collide and one
-  gets a 409 from the unique constraint (retry). "This month" follows the database server's clock/time zone.
+  Invoice numbers are allocated as max+1 under a per-organization row lock, so simultaneous creates get consecutive
+  numbers. "Today" and "this month" are UTC everywhere (application, database session and tests), so due dates roll
+  over at midnight UTC (01:00 in Belgrade in winter); there is no per-organization time zone yet.
 * **AI Workspace:** ask questions about your own data (projects, overdue invoices/tasks, open deals; capped,
   tenant-scoped, sanitised) through the Anthropic Messages API. The model can only **propose** tasks; each proposal
   is a row that does nothing until a person with MEMBER rights approves it (then the task is created through
@@ -149,3 +150,5 @@ These were in the original brief and do **not exist yet**. The sidebar says so; 
 * The in-memory login throttle is per instance; use `THROTTLE_MODE=redis` for multiple instances.
 * Dashboard figures use the organization's single currency; no multi-currency conversion.
 * No rate limiting on endpoints other than login.
+* The AI monthly limit also counts requests still waiting for the model, but that count is kept in memory: it is
+  exact for one backend instance (what Docker Compose runs); several instances could overshoot slightly.

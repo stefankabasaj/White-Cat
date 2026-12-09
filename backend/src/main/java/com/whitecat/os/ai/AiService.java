@@ -17,6 +17,8 @@ import com.whitecat.os.project.TaskStatus;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,7 @@ public class AiService {
     private final TaskService tasks;
     private final AuditService audit;
     private final TransactionTemplate tx;
+    private final ConcurrentHashMap<UUID, AtomicInteger> inFlight = new ConcurrentHashMap<>();
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
@@ -76,28 +79,38 @@ public class AiService {
             throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
-        if (store.usedThisMonth(orgId) >= properties.monthlyRequestLimit()) {
-            throw ApiException.tooManyRequests("This organization has used its " + properties.monthlyRequestLimit()
-                    + " AI requests for this month");
+        // Requests still waiting for the model are counted too, so concurrent requests cannot overshoot the
+        // monthly limit. In-process only: correct for the single backend instance this project ships with.
+        AtomicInteger running = inFlight.computeIfAbsent(orgId, k -> new AtomicInteger());
+        synchronized (running) {
+            if (store.usedThisMonth(orgId) + running.get() >= properties.monthlyRequestLimit()) {
+                throw ApiException.tooManyRequests("This organization has used its "
+                        + properties.monthlyRequestLimit() + " AI requests for this month");
+            }
+            running.incrementAndGet();
         }
-        String data = context.build(orgId, organizations.get(orgId).getCurrency());
-        String user = data + "\n\nRequest from " + AiContextFormatter.clean(actor.email(), 80) + ":\n" + prompt;
-
-        LlmResult result;
         try {
-            result = llm.complete(AiContextFormatter.SYSTEM_PROMPT, user);
-        } catch (ApiException e) {
-            store.saveFailed(actor, prompt, llm.model(), e.getMessage());
-            throw e;
-        } catch (RuntimeException e) {
-            log.warn("AI request failed unexpectedly: {}", e.getClass().getSimpleName());
-            store.saveFailed(actor, prompt, llm.model(), "The AI request failed");
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
-                    "The AI request failed");
+            String data = context.build(orgId, organizations.get(orgId).getCurrency());
+            String user = data + "\n\nRequest from " + AiContextFormatter.clean(actor.email(), 80) + ":\n" + prompt;
+
+            LlmResult result;
+            try {
+                result = llm.complete(AiContextFormatter.SYSTEM_PROMPT, user);
+            } catch (ApiException e) {
+                store.saveFailed(actor, prompt, llm.model(), e.getMessage());
+                throw e;
+            } catch (RuntimeException e) {
+                log.warn("AI request failed unexpectedly: {}", e.getClass().getSimpleName());
+                store.saveFailed(actor, prompt, llm.model(), "The AI request failed");
+                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
+                        "The AI request failed");
+            }
+            List<AiProposal> proposals = AiProposals.sanitize(result.actions(), id -> projects.existsByIdAndOrganizationId(id, orgId),
+                    LocalDate.now());
+            return store.saveCompleted(actor, prompt, llm.model(), result, proposals);
+        } finally {
+            running.decrementAndGet(); // after the request row is saved, so it is never counted twice or not at all
         }
-        List<AiProposal> proposals = AiProposals.sanitize(result.actions(), id -> projects.existsByIdAndOrganizationId(id, orgId),
-                LocalDate.now());
-        return store.saveCompleted(actor, prompt, llm.model(), result, proposals);
     }
 
     public AiActionView approve(CurrentUser actor, UUID actionId) {
