@@ -121,4 +121,17 @@ class PasswordResetIT extends AbstractIntegrationTest {
         // the password is untouched
         login(shared.email(), PASSWORD).andExpect(status().isOk());
     }
+    @Test
+    void issuedLinkCannotResetAccountAfterJoiningAnotherOrganization() throws Exception {
+        Account owner = register();
+        Account member = addMember(owner, "MEMBER");
+        String resetToken = issue(owner, member);
+        Account otherOwner = register();
+        String invitation = invite(otherOwner, member.email(), "MEMBER");
+        call(null, post("/api/auth/accept-invitation"), Map.of("token", invitation, "password", PASSWORD))
+                .andExpect(status().isOk());
+        redeem(resetToken, NEW_PASSWORD).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RESET_LINK"));
+        login(member.email(), PASSWORD).andExpect(status().isOk());
+    }
 }

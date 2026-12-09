@@ -3,6 +3,7 @@ package com.whitecat.os.auth;
 import com.whitecat.os.audit.AuditService;
 import com.whitecat.os.common.ApiException;
 import com.whitecat.os.common.CurrentUser;
+import com.whitecat.os.common.Role;
 import com.whitecat.os.config.AppProperties;
 import com.whitecat.os.identity.User;
 import com.whitecat.os.identity.UserRepository;
@@ -19,12 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Admin-issued, single-use reset links. Because an account spans organizations, an admin may only issue a link
- * for a member who belongs to NO other organization and whose role is strictly below the admin's own; otherwise an
- * admin of one organization could take over a person's access to another. Redeeming a link closes it atomically,
- * replaces the password and signs the user out everywhere.
- */
+/** Issues and redeems single-use password reset links within one organization. */
 @Service
 public class PasswordResetService {
 
@@ -98,7 +94,7 @@ public class PasswordResetService {
         PasswordPolicy.requireAcceptable(newPassword);
 
         var rows = jdbc.queryForList("""
-                select id, user_id, organization_id from password_resets
+                select id, user_id, organization_id, created_by from password_resets
                 where token_hash = :hash and closed_at is null and expires_at > now()
                 """, new MapSqlParameterSource("hash", Tokens.sha256Hex(token == null ? "" : token)));
         if (rows.isEmpty()) {
@@ -108,8 +104,20 @@ public class PasswordResetService {
         UUID id = (UUID) rows.get(0).get("id");
         UUID userId = (UUID) rows.get(0).get("user_id");
         UUID orgId = (UUID) rows.get(0).get("organization_id");
-        // single use: of two concurrent redemptions exactly one closes the link
-        int closed = jdbc.update("update password_resets set closed_at = now() where id = :id and closed_at is null",
+        UUID issuerId = (UUID) rows.get(0).get("created_by");
+        // Recheck authorization because memberships and roles can change after issuance.
+        List<Membership> currentMemberships = memberships.findByUserIdOrderByCreatedAtAsc(userId);
+        Membership issuer = memberships.findByUserIdAndOrganizationId(issuerId, orgId)
+                .filter(member -> member.getRole().atLeast(Role.ADMIN))
+                .orElseThrow(PasswordResetService::invalid);
+        if (currentMemberships.size() != 1
+                || !currentMemberships.getFirst().getOrganizationId().equals(orgId)
+                || currentMemberships.getFirst().getRole().atLeast(issuer.getRole())
+                || users.findById(issuerId).filter(User::isEnabled).isEmpty()) {
+            throw invalid();
+        }
+        // Only one concurrent redemption may close the link.
+        int closed = jdbc.update("update password_resets set closed_at = now() where id = :id and closed_at is null and expires_at > now()",
                 new MapSqlParameterSource("id", id));
         if (closed == 0) {
             throttle.recordFailure(throttleKey);

@@ -68,7 +68,6 @@ public class AuthService {
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    
     public record Session(String accessToken, long expiresIn, String refreshToken, MeResponse me) {
     }
 
@@ -121,10 +120,7 @@ public class AuthService {
         return startSession(user, membership.getOrganizationId());
     }
 
-    /**
-     * noRollbackFor: when reuse is detected we revoke all sessions and must COMMIT that revocation
-     * even though we then answer 401.
-     */
+    /** Commit token revocation even when reuse detection returns 401. */
     @Transactional(noRollbackFor = ApiException.class)
     public Session refresh(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
@@ -197,7 +193,7 @@ public class AuthService {
         User user;
         if (existing.isPresent()) {
             user = existing.get();
-            if (!PasswordPolicy.fitsBcrypt(request.password())
+            if (!user.isEnabled() || !PasswordPolicy.fitsBcrypt(request.password())
                     || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
                 throttle.recordFailure(throttleKey);
                 // Use 400 so the client preserves the current session.

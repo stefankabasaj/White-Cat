@@ -5,10 +5,7 @@ import java.time.Duration;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
-/**
- * The refresh token lives in an HttpOnly, path-scoped, SameSite=Lax cookie so JavaScript (and
- * therefore XSS) can never read it. The short-lived access token is held in memory by the SPA.
- */
+/** Builds the HttpOnly, path-scoped refresh cookie. */
 @Component
 public class RefreshCookieFactory {
 

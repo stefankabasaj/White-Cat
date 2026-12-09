@@ -66,12 +66,11 @@ public class AuthController {
         try {
             return respond(HttpStatus.OK, authService.refresh(token));
         } catch (ApiException e) {
-            // a failed refresh also drops the dead cookie
+            // Do not clear a cookie that another tab may have just rotated.
             ProblemDetail problem = ProblemDetail.forStatusAndDetail(e.getStatus(), e.getMessage());
             problem.setTitle(e.getStatus().getReasonPhrase());
             problem.setProperty("code", e.getCode());
             return ResponseEntity.status(e.getStatus())
-                    .header(HttpHeaders.SET_COOKIE, cookies.clear().toString())
                     .body(problem);
         }
     }
