@@ -1,5 +1,7 @@
 # White Cat OS
 
+**Maintainer:** [Stefan Kabasaj](https://github.com/stefankabasaj)
+
 White Cat OS is a business management application for agencies and consultancies. Teams can manage clients, sales, projects, invoices and internal operations from a shared workspace.
 
 ## Features
