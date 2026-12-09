@@ -23,6 +23,7 @@ type SessionListener = (session: AuthResponse | null) => void;
 let accessToken: string | null = null;
 let sessionScope: string | null = null;
 let sessionRevision = 0;
+let scopeRevision = 0;
 
 function scopeOf(session: AuthResponse | null): string | null {
   return session ? `${session.me.user.id}:${session.me.organization.id}` : null;
@@ -39,7 +40,9 @@ export function onSessionChange(listener: SessionListener): () => void {
 export function setSession(session: AuthResponse | null): void {
   sessionRevision += 1;
   accessToken = session?.accessToken ?? null;
-  sessionScope = scopeOf(session);
+  const nextScope = scopeOf(session);
+  if (sessionScope !== nextScope) scopeRevision += 1;
+  sessionScope = nextScope;
   listeners.forEach((listener) => listener(session));
 }
 
@@ -143,28 +146,35 @@ async function toApiError(response: Response): Promise<ApiError> {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const auth = options.auth ?? true;
   const originalScope = sessionScope;
+  const originalRevision = scopeRevision;
+  const ensureScope = () => {
+    if (auth && originalRevision !== scopeRevision) {
+      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+    }
+  };
+
   let response = await send(path, options, auth);
   if (response.status === 401 && auth) {
-    if (originalScope !== sessionScope) {
-      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
-    }
+    ensureScope();
     const refreshed = await refreshSession();
-    if (refreshed && originalScope === scopeOf(refreshed)) {
+    if (refreshed) {
+      ensureScope();
+      if (originalScope !== scopeOf(refreshed)) {
+        throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+      }
       response = await send(path, options, auth);
-    } else if (refreshed) {
-      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
     }
-  }
-  if (auth && originalScope !== sessionScope && response.ok) {
-    throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
   }
   if (!response.ok) {
     throw await toApiError(response);
   }
+  ensureScope();
   if (response.status === 204) {
     return undefined as T;
   }
-  return (await response.json()) as T;
+  const data = (await response.json()) as T;
+  ensureScope();
+  return data;
 }
 
 export const api = {

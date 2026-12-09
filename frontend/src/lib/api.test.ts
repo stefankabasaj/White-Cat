@@ -73,6 +73,40 @@ describe("api client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects an old response even after switching back to the original workspace", async () => {
+    setSession(session("old"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const pending = request("/api/thing");
+
+    const changed = session("other");
+    changed.me.organization.id = "o2";
+    setSession(changed);
+    setSession(session("back"));
+    finish(json(200, { stale: true }));
+
+    await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  });
+
+  it("rejects a response if the workspace changes while parsing JSON", async () => {
+    setSession(session("old"));
+    let finish!: (value: unknown) => void;
+    let started!: () => void;
+    const parsing = new Promise<void>((resolve) => { started = resolve; });
+    const response = json(200, {});
+    vi.spyOn(response, "json").mockImplementation(() => {
+      started();
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    fetchMock.mockResolvedValueOnce(response);
+    const pending = request("/api/thing");
+    await parsing;
+    setSession(null);
+    finish({ stale: true });
+
+    await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  });
+
   it("shares a single refresh between concurrent 401s", async () => {
     setSession(session("old"));
     let refreshCalls = 0;

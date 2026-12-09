@@ -13,6 +13,8 @@ White Cat OS is a development-stage business management application. Passing aut
 | Browser | Earlier browser checks used a mock API. Full browser end-to-end and visual regression tests against the real API remain outstanding. |
 | AI provider | The response parser and application flows are tested with controlled inputs. Live Anthropic API behavior and model availability have not been verified. |
 
+The CI workflow now uses the Maven installation on the hosted runner to avoid a separate Maven distribution download. At revision `d6f9bfd`, the [full CI run](https://github.com/stefankabasaj/White-Cat/actions/runs/48377137638) passed, including Compose startup and API smoke checks. New revisions must be checked separately.
+
 See [successful CI run](https://github.com/stefankabasaj/White-Cat/actions/runs/48349031933) and [current workflow runs](https://github.com/stefankabasaj/White-Cat/actions). Later revisions require their own CI results. The workflow now includes Compose startup and a registration/dashboard smoke check.
 
 ## Implemented scope
