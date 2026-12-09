@@ -2,6 +2,12 @@
 
 Historical verification and outstanding development work.
 
+## CI verification
+
+GitHub Actions run [48347686344](https://github.com/stefankabasaj/White-Cat/actions/runs/48347686344) passed the backend, frontend and Docker jobs at revision `d59d6a7`. This confirms a successful Maven verification and Docker image build at that revision. Later changes require their own CI runs. Browser end-to-end testing against the real API and live AI provider validation remain outstanding.
+
+The following sections preserve earlier development checks; references to unavailable Maven access or an uncompiled backend describe that earlier environment, not the successful CI baseline.
+
 The backend (Java 21 / Spring Boot) was written in an environment where Maven Central was
 unreachable (egress policy), so **no Spring/Java code has been compiled or run**. The checks listed below were limited to isolated utilities, SQL and frontend behavior. Do not treat any component as production-ready.
 
@@ -25,7 +31,7 @@ unreachable (egress policy), so **no Spring/Java code has been compiled or run**
 | API contract consistency (static) | Every frontend TypeScript type matches the field names of its Java DTO record, and every endpoint the frontend calls exists in a Spring controller. All internal Java imports resolve; every JPA entity column exists in the migrations. |
 | `docker compose config` | Compose file is syntactically valid (it refuses to start without `JWT_SECRET` and `POSTGRES_PASSWORD` by design). |
 
-## Outstanding verification
+## Outstanding verification at the initial development stage
 
 * **All Spring Boot code** (135 main Java files): compilation, bean wiring, Spring Security configuration,
   JPA mappings vs. `ddl-auto: validate`, JWT handling, refresh rotation/reuse detection, Redis throttle,

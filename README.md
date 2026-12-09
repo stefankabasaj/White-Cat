@@ -90,4 +90,4 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. Previous checks covered frontend builds, tests and database constraints, but a complete Spring Boot build, integration test run and end-to-end validation against the real API have not been confirmed. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. The CI pipeline has successfully compiled the backend, run integration and frontend tests, and built the Docker images. Browser-based end-to-end testing against the real API and live AI provider validation remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
