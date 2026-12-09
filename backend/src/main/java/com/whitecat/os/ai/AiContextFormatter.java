@@ -3,11 +3,7 @@ package com.whitecat.os.ai;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Turns database rows into the text block the model sees. Records are written by people (and their customers),
- * so every value is flattened to one short line without angle brackets: a record cannot close the
- * {@code <data>} block or pose as an instruction. Pure Java, tested without Spring.
- */
+/** Formats and bounds stored data before sending it to the AI provider. */
 final class AiContextFormatter {
 
     static final String SYSTEM_PROMPT = """

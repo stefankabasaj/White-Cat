@@ -63,6 +63,16 @@ describe("api client", () => {
     expect(retryHeaders.Authorization).toBe("Bearer new");
   });
 
+  it("does not replay a write into a different organization after refresh", async () => {
+    setSession(session("old"));
+    const changed = session("new");
+    changed.me.organization.id = "o2";
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(200, changed));
+    await expect(request("/api/companies", { method: "POST", body: { name: "Client" } }))
+      .rejects.toMatchObject({ code: "SESSION_CHANGED" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("shares a single refresh between concurrent 401s", async () => {
     setSession(session("old"));
     let refreshCalls = 0;

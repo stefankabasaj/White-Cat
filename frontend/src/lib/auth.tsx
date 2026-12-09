@@ -30,7 +30,6 @@ interface AuthContextValue {
   switchOrganization: (organizationId: string) => Promise<void>;
   /** Update the cached profile. */
   updateMe: (me: Me) => void;
-  
   can: (minimum: Role) => boolean;
 }
 
@@ -41,10 +40,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<{ status: Status; me: Me | null }>({ status: "loading", me: null });
 
   useEffect(() => {
+    let previousScope: string | null = null;
     const unsubscribe = onSessionChange((session) => {
       if (session) {
+        const scope = `${session.me.user.id}:${session.me.organization.id}`;
+        if (previousScope !== null && previousScope !== scope) queryClient.clear();
+        previousScope = scope;
         setState({ status: "authenticated", me: session.me });
       } else {
+        previousScope = null;
         queryClient.clear();
         setState({ status: "unauthenticated", me: null });
       }

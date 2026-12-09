@@ -21,6 +21,11 @@ export class ApiError extends Error {
 type SessionListener = (session: AuthResponse | null) => void;
 
 let accessToken: string | null = null;
+let sessionScope: string | null = null;
+
+function scopeOf(session: AuthResponse | null): string | null {
+  return session ? `${session.me.user.id}:${session.me.organization.id}` : null;
+}
 const listeners = new Set<SessionListener>();
 
 export function onSessionChange(listener: SessionListener): () => void {
@@ -32,6 +37,7 @@ export function onSessionChange(listener: SessionListener): () => void {
 
 export function setSession(session: AuthResponse | null): void {
   accessToken = session?.accessToken ?? null;
+  sessionScope = scopeOf(session);
   listeners.forEach((listener) => listener(session));
 }
 
@@ -129,12 +135,18 @@ async function toApiError(response: Response): Promise<ApiError> {
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const auth = options.auth ?? true;
+  const originalScope = sessionScope;
   let response = await send(path, options, auth);
   if (response.status === 401 && auth) {
     const refreshed = await refreshSession();
-    if (refreshed) {
+    if (refreshed && originalScope === scopeOf(refreshed)) {
       response = await send(path, options, auth);
+    } else if (refreshed) {
+      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
     }
+  }
+  if (auth && originalScope !== sessionScope && response.ok) {
+    throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
   }
   if (!response.ok) {
     throw await toApiError(response);

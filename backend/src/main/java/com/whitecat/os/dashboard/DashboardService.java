@@ -193,7 +193,7 @@ public class DashboardService {
         if (stalled > 0) {
             result.add(new Signal("stalled-deals", "warning",
                     stalled + (stalled == 1 ? " open deal has" : " open deals have") + " had no updates in 14 days",
-                    "Stalled deals are the most likely to be lost.", stalled));
+                    "Review deals that have not been updated recently.", stalled));
         }
         if (closingSoon > 0) {
             result.add(new Signal("closing-soon", "info",

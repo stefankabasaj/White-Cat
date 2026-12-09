@@ -85,7 +85,7 @@ public class AiService {
         }
         try {
             String data = context.build(orgId, organizations.get(orgId).getCurrency());
-            String user = data + "\n\nRequest from " + AiContextFormatter.clean(actor.email(), 80) + ":\n" + prompt;
+            String user = data + "\n\nRequest:\n" + prompt;
 
             LlmResult result;
             try {
@@ -103,7 +103,7 @@ public class AiService {
                     LocalDate.now());
             return store.saveCompleted(actor, prompt, llm.model(), result, proposals);
         } finally {
-            running.decrementAndGet(); // after the request row is saved, so it is never counted twice or not at all
+            running.decrementAndGet(); // Release the in-flight quota slot.
         }
     }
 
