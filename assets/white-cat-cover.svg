@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320">
+  <rect width="1200" height="320" fill="#111113"/>
+  <path d="M0 319H1200" stroke="#343439"/>
+  <g transform="translate(65 66)">
+    <rect width="64" height="64" rx="15" fill="none" stroke="#EDEDEF" stroke-width="2"/>
+    <path d="M17 23 22 13 29 19H35L42 13 47 23V37a15 15 0 0 1-30 0Z" fill="#6B8AFB"/>
+    <circle cx="26" cy="31" r="2.4" fill="#111113"/><circle cx="38" cy="31" r="2.4" fill="#111113"/>
+  </g>
+  <g font-family="Inter, system-ui, sans-serif">
+    <text x="65" y="181" fill="#F4F4F5" font-size="55" font-weight="650" letter-spacing="-2">White Cat OS</text>
+    <text x="67" y="220" fill="#A1A1AA" font-size="22">Business operations, in one workspace.</text>
+    <text x="67" y="274" fill="#A1A1AA" font-size="15" letter-spacing=".5">CRM  /  PROJECTS  /  FINANCE  /  AI</text>
+    <g transform="translate(760 52)">
+      <rect width="370" height="216" rx="9" fill="#17171A" stroke="#35353C"/>
+      <path d="M100 0V216M100 45H370" stroke="#35353C"/>
+      <g fill="#71717A"><rect x="16" y="23" width="53" height="6" rx="3"/><rect x="16" y="67" width="62" height="5" rx="2"/><rect x="16" y="89" width="47" height="5" rx="2"/><rect x="16" y="111" width="55" height="5" rx="2"/><rect x="16" y="133" width="39" height="5" rx="2"/></g>
+      <text x="117" y="28" fill="#EDEDEF" font-size="12">Overview</text>
+      <g fill="#202024" stroke="#35353C"><rect x="116" y="61" width="112" height="49" rx="4"/><rect x="242" y="61" width="112" height="49" rx="4"/><rect x="116" y="123" width="238" height="75" rx="4"/></g>
+      <g fill="#71717A"><rect x="127" y="73" width="42" height="5" rx="2"/><rect x="253" y="73" width="48" height="5" rx="2"/><rect x="127" y="133" width="56" height="5" rx="2"/></g>
+      <g fill="#EDEDEF"><rect x="127" y="86" width="63" height="10" rx="2"/><rect x="253" y="86" width="47" height="10" rx="2"/></g>
+      <g fill="#6B8AFB"><rect x="134" y="166" width="23" height="20" rx="2"/><rect x="169" y="153" width="23" height="33" rx="2"/><rect x="204" y="160" width="23" height="26" rx="2"/><rect x="239" y="145" width="23" height="41" rx="2"/><rect x="274" y="151" width="23" height="35" rx="2"/><rect x="309" y="142" width="23" height="44" rx="2"/></g>
+    </g>
+    <text x="1130" y="290" text-anchor="end" fill="#71717A" font-size="11">Workspace illustration</text>
+  </g>
+</svg>

@@ -1,8 +1,12 @@
+![White Cat OS — business operations workspace](assets/white-cat-cover.svg)
+
 # White Cat OS
 
-**Maintainer:** [Stefan Kabasaj](https://github.com/stefankabasaj)
+[![CI](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml)
 
-White Cat OS is a business management application for agencies and consultancies. Teams can manage clients, sales, projects, invoices and internal operations from a shared workspace.
+White Cat OS is a business management application for agencies and consultancies. It brings client relationships, sales, projects, invoices and internal operations into one shared workspace.
+
+[Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 
 ## Features
 
@@ -16,6 +20,16 @@ White Cat OS is a business management application for agencies and consultancies
 ## Technology
 
 Java 21, Spring Boot 3.5, PostgreSQL 16, Flyway, Spring Security, Next.js 16, TypeScript, Tailwind CSS 4 and TanStack Query. Redis is optional for distributed login throttling.
+
+## Engineering decisions
+
+- **Tenant isolation:** requests resolve the organization from the authenticated principal. Tenant-scoped queries and composite foreign keys prevent cross-organization relationships.
+- **Authentication:** short-lived access tokens, hashed rotating refresh tokens in HttpOnly cookies, database-backed membership checks and optional Redis login throttling.
+- **AI with approval:** an LLM provider interface separates model integration from application logic. Proposed tasks require user approval before creation.
+- **Consistency:** invoice mutations use database locks; automation claims prevent duplicate follow-up tasks for a rule and invoice.
+- **Deployment:** a modular monolith keeps domain boundaries explicit without introducing distributed transaction overhead.
+
+The [architecture notes](docs/ARCHITECTURE.md) explain these decisions and their limitations.
 
 ## Getting started
 
@@ -92,4 +106,6 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. The CI pipeline has successfully compiled the backend, run integration and frontend tests, and built the Docker images. Browser-based end-to-end testing against the real API and live AI provider validation remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. Earlier CI runs passed compilation, integration tests, frontend checks and Docker builds. Check the current CI run before using the latest revision. Browser-based end-to-end testing against the real API and live AI provider validation remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+
+[Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
