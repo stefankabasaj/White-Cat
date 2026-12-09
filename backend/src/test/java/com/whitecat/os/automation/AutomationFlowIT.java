@@ -15,6 +15,10 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,6 +27,9 @@ class AutomationFlowIT extends AbstractIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    AutomationEngine engine;
 
     private String project(Account who) throws Exception {
         return read(call(who, post("/api/projects"), Map.of("name", "Retainer " + System.nanoTime(), "status", "ACTIVE"))
@@ -101,6 +108,50 @@ class AutomationFlowIT extends AbstractIntegrationTest {
         call(a, patch("/api/invoices/" + invoice + "/status"), Map.of("status", "PAID")).andExpect(status().isOk());
         assertThat(runNow(a).get("tasksCreated").asInt()).isZero();
         assertThat(taskCount(a, projectId)).isZero();
+    }
+
+    @Test
+    void rechecksRulesAndInvoicesBeforeClaimingStaleCandidates() throws Exception {
+        Account a = register();
+        String projectId = project(a);
+        UUID ruleId = UUID.fromString(read(call(a, post("/api/automations"), rule(projectId, 0, true))
+                .andExpect(status().isCreated())).get("id").asText());
+        UUID invoiceId = UUID.fromString(sentInvoice(a, 5));
+
+        call(a, put("/api/automations/" + ruleId), rule(projectId, 0, false)).andExpect(status().isOk());
+        assertThat(engine.processCandidate(a.organizationId(), ruleId, invoiceId)).isFalse();
+
+        call(a, put("/api/automations/" + ruleId), rule(projectId, 10, true)).andExpect(status().isOk());
+        assertThat(engine.processCandidate(a.organizationId(), ruleId, invoiceId)).isFalse();
+
+        call(a, put("/api/automations/" + ruleId), rule(projectId, 0, true)).andExpect(status().isOk());
+        call(a, patch("/api/invoices/" + invoiceId + "/status"), Map.of("status", "PAID")).andExpect(status().isOk());
+        assertThat(engine.processCandidate(a.organizationId(), ruleId, invoiceId)).isFalse();
+        assertThat(taskCount(a, projectId)).isZero();
+    }
+
+    @Test
+    void concurrentWorkersCreateOnlyOneTask() throws Exception {
+        Account a = register();
+        String projectId = project(a);
+        UUID ruleId = UUID.fromString(read(call(a, post("/api/automations"), rule(projectId, 0, true))
+                .andExpect(status().isCreated())).get("id").asText());
+        UUID invoiceId = UUID.fromString(sentInvoice(a, 5));
+        CountDownLatch start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> {
+                start.await();
+                return engine.processCandidate(a.organizationId(), ruleId, invoiceId);
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return engine.processCandidate(a.organizationId(), ruleId, invoiceId);
+            });
+            start.countDown();
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(taskCount(a, projectId)).isEqualTo(1);
     }
 
     @Test

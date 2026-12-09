@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -55,6 +56,13 @@ public class AutomationEngine {
     private record Candidate(UUID id, String number, String client, long daysOverdue) {
     }
 
+    private static final RowMapper<Rule> RULE_MAPPER = (rs, i) -> new Rule(rs.getObject("id", UUID.class), rs.getObject("organization_id", UUID.class),
+                        rs.getString("name"), rs.getInt("min_days_overdue"), rs.getObject("project_id", UUID.class),
+                        rs.getString("task_title"), TaskPriority.valueOf(rs.getString("task_priority")),
+                        rs.getObject("created_by", UUID.class));
+    private static final RowMapper<Candidate> CANDIDATE_MAPPER = (rs, i) -> new Candidate(rs.getObject("id", UUID.class), rs.getString("number"),
+                            rs.getString("client"), rs.getLong("days_overdue"));
+
     private final NamedParameterJdbcTemplate jdbc;
     private final TaskRepository tasks;
     private final AuditService audit;
@@ -72,21 +80,16 @@ public class AutomationEngine {
     public RunResult run(UUID organizationId) {
         String sql = RULES_SQL.formatted(organizationId == null ? "" : "and organization_id = :org");
         List<Rule> rules = jdbc.query(sql, new MapSqlParameterSource("org", organizationId),
-                (rs, i) -> new Rule(rs.getObject("id", UUID.class), rs.getObject("organization_id", UUID.class),
-                        rs.getString("name"), rs.getInt("min_days_overdue"), rs.getObject("project_id", UUID.class),
-                        rs.getString("task_title"), TaskPriority.valueOf(rs.getString("task_priority")),
-                        rs.getObject("created_by", UUID.class)));
+                RULE_MAPPER);
         int created = 0;
         for (Rule rule : rules) {
             List<Candidate> candidates = jdbc.query(CANDIDATES_SQL,
                     new MapSqlParameterSource("org", rule.organizationId()).addValue("rule", rule.id())
                             .addValue("minDays", rule.minDays()),
-                    (rs, i) -> new Candidate(rs.getObject("id", UUID.class), rs.getString("number"),
-                            rs.getString("client"), rs.getLong("days_overdue")));
+                    CANDIDATE_MAPPER);
             for (Candidate candidate : candidates) {
                 try {
-                    Boolean done = tx.execute(status -> handle(rule, candidate));
-                    if (Boolean.TRUE.equals(done)) {
+                    if (processCandidate(rule.organizationId(), rule.id(), candidate.id())) {
                         created++;
                     }
                 } catch (RuntimeException e) {
@@ -96,6 +99,28 @@ public class AutomationEngine {
             }
         }
         return new RunResult(rules.size(), created);
+    }
+
+    /**
+     * Recheck eligibility under row locks; the scheduler's candidate list may already be stale.
+     * All workers lock the rule before the invoice, then claim and create the task in one transaction.
+     */
+    boolean processCandidate(UUID organizationId, UUID ruleId, UUID invoiceId) {
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            List<Rule> currentRules = jdbc.query(
+                    RULES_SQL.formatted("and organization_id = :org and id = :rule") + " for no key update",
+                    new MapSqlParameterSource("org", organizationId).addValue("rule", ruleId), RULE_MAPPER);
+            if (currentRules.isEmpty()) {
+                return false;
+            }
+            Rule rule = currentRules.getFirst();
+            String candidateSql = CANDIDATES_SQL.replace("order by i.due_date, i.id",
+                    "and i.id = :invoice order by i.due_date, i.id") + " for no key update of i";
+            List<Candidate> current = jdbc.query(candidateSql,
+                    new MapSqlParameterSource("org", organizationId).addValue("rule", ruleId)
+                            .addValue("minDays", rule.minDays()).addValue("invoice", invoiceId), CANDIDATE_MAPPER);
+            return !current.isEmpty() && handle(rule, current.getFirst());
+        }));
     }
 
     private boolean handle(Rule rule, Candidate candidate) {

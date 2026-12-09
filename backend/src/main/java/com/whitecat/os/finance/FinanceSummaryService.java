@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Calculates tenant-scoped financial totals and monthly summaries. */
@@ -31,7 +32,8 @@ public class FinanceSummaryService {
               count(*) filter (where status = 'SENT') as outstanding_count,
               coalesce(sum(total) filter (where status = 'SENT' and due_date < current_date), 0) as overdue,
               count(*) filter (where status = 'SENT' and due_date < current_date) as overdue_count,
-              coalesce(sum(total) filter (where status = 'PAID' and paid_at >= date_trunc('month', now())), 0) as received_month,
+              coalesce(sum(total) filter (where status = 'PAID' and paid_at >= date_trunc('month', now())
+                       and paid_at < date_trunc('month', now()) + interval '1 month'), 0) as received_month,
               coalesce(sum(total) filter (where status = 'DRAFT'), 0) as draft_total
             from totals
             """;
@@ -61,7 +63,7 @@ public class FinanceSummaryService {
         this.jdbc = jdbc;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FinanceSummary summary(UUID organizationId, String currency) {
         MapSqlParameterSource params = new MapSqlParameterSource("org", organizationId);
         BigDecimal spent = jdbc.queryForObject(SPENT_SQL, params, BigDecimal.class);
