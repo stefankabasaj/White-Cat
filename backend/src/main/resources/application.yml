@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: white-cat-os
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/whitecat}
+    username: ${DATABASE_USERNAME:whitecat}
+    password: ${DATABASE_PASSWORD:whitecat}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # Flyway owns the schema; Hibernate only validates it
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: always
+    serialization:
+      write-dates-as-timestamps: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8080
+  forward-headers-strategy: native      # Tomcat RemoteIpValve: trusts X-Forwarded-* only from private proxy ranges
+  error:
+    include-message: never
+    include-stacktrace: never
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}              # required (>= 32 bytes); there is deliberately no default
+    access-ttl: PT15M
+    refresh-ttl: P30D
+    issuer: white-cat-os
+  cookies:
+    secure: ${COOKIE_SECURE:false}      # set true behind HTTPS in production
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  throttle:
+    mode: ${THROTTLE_MODE:memory}       # memory | redis
+    max-attempts: 5
+    window: PT15M
+  ai:
+    api-key: ${ANTHROPIC_API_KEY:}        # empty = AI workspace reports itself as not configured
+    model: ${AI_MODEL:claude-sonnet-5-5}
+    monthly-request-limit: ${AI_MONTHLY_REQUEST_LIMIT:200}
+
+  automations:
+    scheduler-enabled: ${AUTOMATIONS_SCHEDULER_ENABLED:true}
+    interval: PT1H
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: ${REDIS_HEALTH_ENABLED:false}   # enable together with THROTTLE_MODE=redis
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:false}

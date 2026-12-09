@@ -1,0 +1,10 @@
+# Local development only. Never use this profile (or this secret) outside a developer machine.
+app:
+  jwt:
+    secret: dev-only-secret-change-me-0123456789abcdef-white-cat-os
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

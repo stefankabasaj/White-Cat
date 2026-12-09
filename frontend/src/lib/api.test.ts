@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, buildUrl, describeError, request, setSession } from "./api";
+import type { AuthResponse } from "./types";
+
+const session = (token: string): AuthResponse => ({
+  accessToken: token,
+  tokenType: "Bearer",
+  expiresIn: 900,
+  me: {
+    user: { id: "u1", email: "a@b.co", fullName: "A B" },
+    organization: { id: "o1", name: "Org", slug: "org", currency: "USD" },
+    role: "OWNER",
+    memberships: [],
+  },
+});
+
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+describe("api client", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    setSession(null);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("builds query strings and skips empty values", () => {
+    expect(buildUrl("/x", { q: "a b", page: 0, type: "", n: null, u: undefined })).toBe("/x?q=a+b&page=0");
+    expect(buildUrl("/x")).toBe("/x");
+  });
+
+  it("sends the bearer token and the CSRF header", async () => {
+    setSession(session("tok-1"));
+    fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
+    await request("/api/thing");
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer tok-1");
+    expect(headers["X-Requested-With"]).toBeTruthy();
+  });
+
+  it("does not send a token to public endpoints", async () => {
+    setSession(session("tok-1"));
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    await request("/api/auth/login", { method: "POST", body: {}, auth: false });
+    const headers = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+  });
+
+  it("refreshes once and retries when a request returns 401", async () => {
+    setSession(session("old"));
+    fetchMock
+      .mockResolvedValueOnce(json(401, { code: "UNAUTHORIZED" }))
+      .mockResolvedValueOnce(json(200, session("new")))
+      .mockResolvedValueOnce(json(200, { data: 1 }));
+    const result = await request<{ data: number }>("/api/thing");
+    expect(result.data).toBe(1);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/auth/refresh");
+    const retryHeaders = (fetchMock.mock.calls[2]?.[1] as RequestInit).headers as Record<string, string>;
+    expect(retryHeaders.Authorization).toBe("Bearer new");
+  });
+
+  it("shares a single refresh between concurrent 401s", async () => {
+    setSession(session("old"));
+    let refreshCalls = 0;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/auth/refresh") {
+        refreshCalls += 1;
+        return json(200, session("new"));
+      }
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      return auth === "Bearer new" ? json(200, { ok: true }) : json(401, {});
+    });
+    await Promise.all([request("/api/a"), request("/api/b"), request("/api/c")]);
+    expect(refreshCalls).toBe(1);
+  });
+
+  it("signs out when the refresh fails", async () => {
+    setSession(session("old"));
+    const listener = vi.fn();
+    const { onSessionChange } = await import("./api");
+    const off = onSessionChange(listener);
+    fetchMock
+      .mockResolvedValueOnce(json(401, {}))
+      .mockResolvedValueOnce(json(401, {}))
+      .mockResolvedValueOnce(json(401, {}))
+      .mockResolvedValueOnce(json(401, {}));
+    await expect(request("/api/thing")).rejects.toBeInstanceOf(ApiError);
+    expect(listener).toHaveBeenCalledWith(null);
+    off();
+  });
+
+  it("retries the refresh once when another tab won the rotation race", async () => {
+    setSession(session("old"));
+    fetchMock
+      .mockResolvedValueOnce(json(401, {})) // original request
+      .mockResolvedValueOnce(json(401, {})) // refresh lost the race
+      .mockResolvedValueOnce(json(200, session("new"))) // retry sees the rotated cookie
+      .mockResolvedValueOnce(json(200, { ok: 1 })); // original request retried
+    await expect(request("/api/thing")).resolves.toEqual({ ok: 1 });
+  });
+
+  it("parses problem details and field errors into ApiError", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(400, { code: "VALIDATION_FAILED", detail: "Validation failed", errors: { email: "Enter a valid email address" } }),
+    );
+    const error = await request("/api/x", { method: "POST", body: {}, auth: false }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    const apiError = error as ApiError;
+    expect(apiError.status).toBe(400);
+    expect(apiError.fieldErrors.email).toBe("Enter a valid email address");
+    expect(describeError(apiError)).toBe("Validation failed");
+  });
+
+  it("handles 204 responses and non-JSON error bodies", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(request("/api/x", { method: "DELETE" })).resolves.toBeUndefined();
+    fetchMock.mockResolvedValueOnce(new Response("<html>bad gateway</html>", { status: 502 }));
+    await expect(request("/api/x", { auth: false })).rejects.toMatchObject({ status: 502 });
+  });
+});

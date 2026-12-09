@@ -1,0 +1,142 @@
+package com.whitecat.os.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.whitecat.os.AbstractIntegrationTest;
+import jakarta.servlet.http.Cookie;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+
+class AuthFlowIT extends AbstractIntegrationTest {
+
+    private ResultActions refresh(String token) throws Exception {
+        return mvc.perform(post("/api/auth/refresh")
+                .cookie(new Cookie("wc_refresh", token))
+                .header("X-Requested-With", "test"));
+    }
+
+    private ResultActions login(String email, String password) throws Exception {
+        return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("email", email, "password", password))));
+    }
+
+    @Test
+    void registerCreatesOwnerSessionAndMeWorks() throws Exception {
+        Account account = register("Zażółć Studio");
+
+        JsonNode me = read(call(account, get("/api/me"), null).andExpect(status().isOk()));
+
+        assertThat(me.at("/user/email").asText()).isEqualTo(account.email());
+        assertThat(me.get("role").asText()).isEqualTo("OWNER");
+        assertThat(me.at("/organization/slug").asText()).startsWith("zazolc-studio-");
+        assertThat(account.refreshToken()).isNotBlank();
+    }
+
+    @Test
+    void anonymousRequestsGetJsonProblemWith401() throws Exception {
+        mvc.perform(get("/api/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void duplicateEmailIsRejected() throws Exception {
+        Account first = register();
+
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("fullName", "Dup", "email",
+                                first.email().toUpperCase(), "password", PASSWORD, "organizationName", "Other"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
+    }
+
+    @Test
+    void validationErrorsAreReportedPerField() throws Exception {
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("fullName", "A", "email", "not-an-email",
+                                "password", "short", "organizationName", "Org"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.password").exists());
+    }
+
+    @Test
+    void refreshTokensRotateAndReuseKillsTheWholeFamily() throws Exception {
+        Account account = register();
+
+        MvcResult rotated = refresh(account.refreshToken()).andExpect(status().isOk()).andReturn();
+        String newToken = rotated.getResponse().getCookie("wc_refresh").getValue();
+        assertThat(newToken).isNotEqualTo(account.refreshToken());
+
+        // replaying the already-rotated token is treated as theft (grace window is 0 in the test profile)...
+        refresh(account.refreshToken()).andExpect(status().isUnauthorized());
+        // ...and every session of that user is revoked, including the legitimately rotated one
+        refresh(newToken).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refreshRequiresTheCustomHeader() throws Exception {
+        Account account = register();
+
+        mvc.perform(post("/api/auth/refresh").cookie(new Cookie("wc_refresh", account.refreshToken())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void logoutRevokesTheRefreshToken() throws Exception {
+        Account account = register();
+
+        mvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("wc_refresh", account.refreshToken()))
+                        .header("X-Requested-With", "test"))
+                .andExpect(status().isNoContent());
+
+        refresh(account.refreshToken()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void loginSucceedsWithCorrectPasswordAndFailsWithWrongOne() throws Exception {
+        Account account = register();
+
+        login(account.email(), PASSWORD).andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").exists());
+        login(account.email(), "wrong-password-123").andExpect(status().isUnauthorized());
+        login("nobody-" + System.nanoTime() + "@example.test", PASSWORD).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void repeatedFailedLoginsAreThrottled() throws Exception {
+        Account account = register();
+
+        for (int i = 0; i < 5; i++) {
+            login(account.email(), "wrong-password-" + i).andExpect(status().isUnauthorized());
+        }
+        login(account.email(), PASSWORD).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void changingPasswordSignsOutOtherSessions() throws Exception {
+        Account first = register();
+        MvcResult secondLogin = login(first.email(), PASSWORD).andExpect(status().isOk()).andReturn();
+        Account second = toAccount(secondLogin, first.email(), PASSWORD);
+
+        call(first, post("/api/me/password"), Map.of("currentPassword", "nope-nope-nope",
+                "newPassword", "a-brand-new-password")).andExpect(status().isBadRequest());
+
+        call(first, post("/api/me/password"), Map.of("currentPassword", PASSWORD,
+                "newPassword", "a-brand-new-password")).andExpect(status().isOk());
+
+        refresh(second.refreshToken()).andExpect(status().isUnauthorized());
+        login(first.email(), "a-brand-new-password").andExpect(status().isOk());
+        login(first.email(), PASSWORD).andExpect(status().isUnauthorized());
+    }
+}

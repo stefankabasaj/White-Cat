@@ -1,0 +1,47 @@
+#!/bin/sh
+# Minimal Maven Wrapper: downloads the Maven version pinned in .mvn/wrapper/maven-wrapper.properties
+# (once, cached under ~/.m2/wrapper) and runs it with the given arguments.
+set -eu
+
+BASE_DIR=$(cd "$(dirname "$0")" && pwd -P)
+PROPS="$BASE_DIR/.mvn/wrapper/maven-wrapper.properties"
+
+if [ ! -f "$PROPS" ]; then
+  echo "mvnw: missing $PROPS" >&2
+  exit 1
+fi
+
+DIST_URL=$(sed -n 's/^distributionUrl=//p' "$PROPS" | tr -d '\r' | head -n 1)
+if [ -z "$DIST_URL" ]; then
+  echo "mvnw: distributionUrl is not set in $PROPS" >&2
+  exit 1
+fi
+
+DIST_NAME=$(basename "$DIST_URL" -bin.zip)
+if command -v sha256sum >/dev/null 2>&1; then
+  URL_HASH=$(printf '%s' "$DIST_URL" | sha256sum | cut -c1-16)
+else
+  URL_HASH=$(printf '%s' "$DIST_URL" | shasum -a 256 | cut -c1-16)
+fi
+
+MVNW_HOME="${MAVEN_USER_HOME:-$HOME/.m2}/wrapper/dists/$DIST_NAME/$URL_HASH"
+MVN_CMD="$MVNW_HOME/$DIST_NAME/bin/mvn"
+
+if [ ! -x "$MVN_CMD" ]; then
+  echo "mvnw: downloading $DIST_URL" >&2
+  mkdir -p "$MVNW_HOME"
+  TMP_ZIP="$MVNW_HOME/dist.zip.$$"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL -o "$TMP_ZIP" "$DIST_URL"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$TMP_ZIP" "$DIST_URL"
+  else
+    echo "mvnw: neither curl nor wget is available" >&2
+    exit 1
+  fi
+  unzip -q -o "$TMP_ZIP" -d "$MVNW_HOME"
+  rm -f "$TMP_ZIP"
+  chmod +x "$MVN_CMD"
+fi
+
+exec "$MVN_CMD" "$@"

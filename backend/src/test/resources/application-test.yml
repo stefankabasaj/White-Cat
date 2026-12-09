@@ -1,0 +1,14 @@
+app:
+  jwt:
+    secret: test-only-secret-0123456789abcdef0123456789abcdef
+    refresh-reuse-grace: PT0S   # so refresh-token reuse detection is testable without sleeping
+  throttle:
+    mode: memory
+    max-attempts: 5
+    register-attempts: 10000   # integration tests register many accounts from one address
+  automations:
+    scheduler-enabled: false   # tests trigger runs explicitly via POST /api/automations/run
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate

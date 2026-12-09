@@ -1,0 +1,128 @@
+package com.whitecat.os.auth;
+
+import com.whitecat.os.audit.AuditService;
+import com.whitecat.os.common.ApiException;
+import com.whitecat.os.common.CurrentUser;
+import com.whitecat.os.config.AppProperties;
+import com.whitecat.os.identity.User;
+import com.whitecat.os.identity.UserRepository;
+import com.whitecat.os.organization.Membership;
+import com.whitecat.os.organization.MembershipRepository;
+import com.whitecat.os.security.Tokens;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Admin-issued, single-use reset links. Because an account spans organizations, an admin may only issue a link
+ * for a member who belongs to NO other organization and whose role is strictly below the admin's own; otherwise an
+ * admin of one organization could take over a person's access to another. Redeeming a link closes it atomically,
+ * replaces the password and signs the user out everywhere.
+ */
+@Service
+public class PasswordResetService {
+
+    static final Duration TTL = Duration.ofHours(2);
+
+    public record IssuedReset(String resetUrl, Instant expiresAt) {
+    }
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final UserRepository users;
+    private final MembershipRepository memberships;
+    private final RefreshTokenRepository refreshTokens;
+    private final PasswordEncoder passwordEncoder;
+    private final LoginThrottle throttle;
+    private final AuditService audit;
+    private final AppProperties properties;
+
+    public PasswordResetService(NamedParameterJdbcTemplate jdbc, UserRepository users,
+                                MembershipRepository memberships, RefreshTokenRepository refreshTokens,
+                                PasswordEncoder passwordEncoder, LoginThrottle throttle, AuditService audit,
+                                AppProperties properties) {
+        this.jdbc = jdbc;
+        this.users = users;
+        this.memberships = memberships;
+        this.refreshTokens = refreshTokens;
+        this.passwordEncoder = passwordEncoder;
+        this.throttle = throttle;
+        this.audit = audit;
+        this.properties = properties;
+    }
+
+    @Transactional
+    public IssuedReset issue(CurrentUser actor, UUID targetUserId) {
+        if (targetUserId.equals(actor.userId())) {
+            throw ApiException.badRequest("USE_CHANGE_PASSWORD", "Use Change password in your own settings");
+        }
+        // 404 for non-members so ids of other organizations' users cannot be probed
+        Membership target = memberships.findByUserIdAndOrganizationId(targetUserId, actor.organizationId())
+                .orElseThrow(() -> ApiException.notFound("Member"));
+        if (target.getRole().atLeast(actor.role())) {
+            throw ApiException.forbidden("You can only reset the password of someone with a lower role than yours");
+        }
+        List<Membership> all = memberships.findByUserIdOrderByCreatedAtAsc(targetUserId);
+        if (all.size() > 1) {
+            throw ApiException.conflict("MULTI_ORGANIZATION_ACCOUNT",
+                    "This person belongs to other organizations too, so only they can change their password");
+        }
+        User user = users.findById(targetUserId).orElseThrow(() -> ApiException.notFound("Member"));
+
+        Instant now = Instant.now();
+        Instant expires = now.plus(TTL);
+        String token = Tokens.newOpaqueToken();
+        jdbc.update("update password_resets set closed_at = :now where user_id = :user and closed_at is null",
+                new MapSqlParameterSource("now", java.sql.Timestamp.from(now)).addValue("user", targetUserId));
+        jdbc.update("""
+                insert into password_resets (id, user_id, organization_id, token_hash, created_by, created_at, expires_at)
+                values (:id, :user, :org, :hash, :actor, :now, :expires)
+                """, new MapSqlParameterSource("id", UUID.randomUUID()).addValue("user", targetUserId)
+                .addValue("org", actor.organizationId()).addValue("hash", Tokens.sha256Hex(token))
+                .addValue("actor", actor.userId()).addValue("now", java.sql.Timestamp.from(now))
+                .addValue("expires", java.sql.Timestamp.from(expires)));
+        audit.record(actor.organizationId(), actor.userId(), "user.password_reset_issued", "user", targetUserId,
+                "Issued a password reset link for " + user.getEmail());
+        return new IssuedReset(properties.frontendBaseUrl() + "/reset-password?token=" + token, expires);
+    }
+
+    @Transactional
+    public void redeem(String token, String newPassword, String clientAddress) {
+        String throttleKey = clientAddress + "|reset";
+        throttle.check(throttleKey);
+        PasswordPolicy.requireAcceptable(newPassword);
+
+        var rows = jdbc.queryForList("""
+                select id, user_id, organization_id from password_resets
+                where token_hash = :hash and closed_at is null and expires_at > now()
+                """, new MapSqlParameterSource("hash", Tokens.sha256Hex(token == null ? "" : token)));
+        if (rows.isEmpty()) {
+            throttle.recordFailure(throttleKey);
+            throw invalid();
+        }
+        UUID id = (UUID) rows.get(0).get("id");
+        UUID userId = (UUID) rows.get(0).get("user_id");
+        UUID orgId = (UUID) rows.get(0).get("organization_id");
+        // single use: of two concurrent redemptions exactly one closes the link
+        int closed = jdbc.update("update password_resets set closed_at = now() where id = :id and closed_at is null",
+                new MapSqlParameterSource("id", id));
+        if (closed == 0) {
+            throttle.recordFailure(throttleKey);
+            throw invalid();
+        }
+        User user = users.findById(userId).filter(User::isEnabled).orElseThrow(PasswordResetService::invalid);
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        refreshTokens.revokeAllForUser(userId, Instant.now());
+        throttle.reset(throttleKey);
+        audit.record(orgId, userId, "user.password_reset_used", "user", userId, "Password was reset with a link");
+    }
+
+    private static ApiException invalid() {
+        return ApiException.badRequest("INVALID_RESET_LINK", "This reset link is invalid, expired or already used");
+    }
+}
