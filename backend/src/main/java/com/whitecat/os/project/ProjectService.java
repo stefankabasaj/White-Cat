@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -35,6 +34,14 @@ public class ProjectService {
     private static final Map<String, String> SORTS = Map.of(
             "name", "name", "status", "status", "dueDate", "dueDate", "createdAt", "createdAt",
             "updatedAt", "updatedAt");
+
+    private record TaskProgress(long total, long done) {
+        private static final TaskProgress EMPTY = new TaskProgress(0, 0);
+
+        TaskProgress add(TaskStatus status, long count) {
+            return new TaskProgress(total + count, done + (status == TaskStatus.DONE ? count : 0));
+        }
+    }
 
     private final ProjectRepository projects;
     private final TaskRepository tasks;
@@ -138,23 +145,23 @@ public class ProjectService {
         Map<UUID, String> ownerNames = ownerIds.isEmpty() ? Map.of()
                 : users.findAllById(ownerIds).stream().collect(Collectors.toMap(User::getId, User::getFullName));
 
-        Map<UUID, long[]> progress = new HashMap<>(); // [total, done]
+        Map<UUID, TaskProgress> progress = new HashMap<>();
         List<UUID> projectIds = items.stream().map(Project::getId).toList();
         for (Object[] row : tasks.countByProjectAndStatus(organizationId, projectIds)) {
-            long[] counts = progress.computeIfAbsent((UUID) row[0], k -> new long[2]);
-            long n = ((Number) row[2]).longValue();
-            counts[0] += n;
-            if (row[1] == TaskStatus.DONE) {
-                counts[1] += n;
-            }
+            UUID projectId = (UUID) row[0];
+            TaskStatus status = (TaskStatus) row[1];
+            long count = ((Number) row[2]).longValue();
+            progress.compute(projectId, (id, current) ->
+                    (current == null ? TaskProgress.EMPTY : current).add(status, count));
         }
-        Function<UUID, long[]> countsFor = id -> progress.getOrDefault(id, new long[2]);
 
-        return items.stream().map(p -> new ProjectView(p.getId(), p.getName(), p.getDescription(), p.getStatus(),
-                p.getCompanyId(), p.getCompanyId() == null ? null : companyNames.get(p.getCompanyId()),
-                p.getOwnerId(), p.getOwnerId() == null ? null : ownerNames.get(p.getOwnerId()),
-                p.getStartDate(), p.getDueDate(), p.getBudget(),
-                countsFor.apply(p.getId())[0], countsFor.apply(p.getId())[1],
-                p.isDemo(), p.getCreatedAt(), p.getUpdatedAt())).toList();
+        return items.stream().map(project -> {
+            TaskProgress counts = progress.getOrDefault(project.getId(), TaskProgress.EMPTY);
+            return new ProjectView(project.getId(), project.getName(), project.getDescription(), project.getStatus(),
+                    project.getCompanyId(), project.getCompanyId() == null ? null : companyNames.get(project.getCompanyId()),
+                    project.getOwnerId(), project.getOwnerId() == null ? null : ownerNames.get(project.getOwnerId()),
+                    project.getStartDate(), project.getDueDate(), project.getBudget(),
+                    counts.total(), counts.done(), project.isDemo(), project.getCreatedAt(), project.getUpdatedAt());
+        }).toList();
     }
 }

@@ -32,6 +32,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -91,7 +92,7 @@ public class DealService {
         return toViews(organizationId, List.of(deal)).get(0);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<BoardColumn> board(UUID organizationId) {
         List<PipelineStage> orderedStages = stages.findByOrganizationIdOrderByPositionAsc(organizationId);
         Map<UUID, StageTotals> totals = deals.totalsByStage(organizationId).stream()
@@ -101,7 +102,7 @@ public class DealService {
         List<Deal> all = new ArrayList<>();
         for (PipelineStage stage : orderedStages) {
             int limit = stage.getKind() == StageKind.OPEN ? BOARD_OPEN_LIMIT : BOARD_CLOSED_LIMIT;
-            Pageable pageable = PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "updatedAt"));
+            Pageable pageable = PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "updatedAt").and(Sort.by("id")));
             List<Deal> stageDeals = deals.findByOrganizationIdAndStageId(organizationId, stage.getId(), pageable);
             dealsByStage.put(stage.getId(), stageDeals);
             all.addAll(stageDeals);
@@ -139,7 +140,7 @@ public class DealService {
     @Transactional
     public DealView update(CurrentUser actor, UUID id, DealRequest request) {
         UUID orgId = actor.organizationId();
-        Deal deal = require(orgId, id);
+        Deal deal = requireForUpdate(orgId, id);
         PipelineStage stage = requireStage(orgId, request.stageId());
         validateReferences(orgId, request.companyId(), request.contactId(), request.ownerId());
         applyRequest(deal, request);
@@ -155,7 +156,7 @@ public class DealService {
     @Transactional
     public DealView moveToStage(CurrentUser actor, UUID id, UUID stageId) {
         UUID orgId = actor.organizationId();
-        Deal deal = require(orgId, id);
+        Deal deal = requireForUpdate(orgId, id);
         PipelineStage stage = requireStage(orgId, stageId);
         if (!stage.getId().equals(deal.getStageId())) {
             applyStage(deal, stage);
@@ -167,7 +168,7 @@ public class DealService {
 
     @Transactional
     public void delete(CurrentUser actor, UUID id) {
-        Deal deal = require(actor.organizationId(), id);
+        Deal deal = requireForUpdate(actor.organizationId(), id);
         deals.delete(deal);
         audit.record(actor.organizationId(), actor.userId(), "deal.deleted", "deal", id,
                 "Deleted deal " + deal.getTitle());
@@ -179,6 +180,11 @@ public class DealService {
     private static void applyStage(Deal deal, PipelineStage stage) {
         deal.setStageId(stage.getId());
         deal.setClosedAt(stage.getKind() == StageKind.OPEN ? null : Instant.now());
+    }
+
+    private Deal requireForUpdate(UUID organizationId, UUID id) {
+        return deals.findForUpdate(id, organizationId)
+                .orElseThrow(() -> ApiException.notFound("Deal"));
     }
 
     private Deal require(UUID organizationId, UUID id) {

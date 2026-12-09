@@ -13,9 +13,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.whitecat.os.AbstractIntegrationTest;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class ProjectFlowIT extends AbstractIntegrationTest {
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private JsonNode createProject(Account who, String name, String status) throws Exception {
         return read(call(who, post("/api/projects"), Map.of("name", name, "status", status))
@@ -33,6 +41,32 @@ class ProjectFlowIT extends AbstractIntegrationTest {
             body.put("dueDate", dueDate);
         }
         return read(call(who, post("/api/tasks"), body).andExpect(status().isCreated()));
+    }
+
+    @Test
+    void concurrentCompletionRecordsOnlyOneStatusChange() throws Exception {
+        Account a = register();
+        String projectId = createProject(a, "Concurrent", "ACTIVE").get("id").asText();
+        String id = createTask(a, projectId, "Finish once", "TODO", "HIGH", null).get("id").asText();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> {
+                start.await();
+                return read(call(a, patch("/api/tasks/" + id + "/status"), Map.of("status", "DONE"))
+                        .andExpect(status().isOk())).get("completedAt").asText();
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return read(call(a, patch("/api/tasks/" + id + "/status"), Map.of("status", "DONE"))
+                        .andExpect(status().isOk())).get("completedAt").asText();
+            });
+            start.countDown();
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
+        }
+        assertThat(jdbc.queryForObject(
+                "select count(*) from audit_log where organization_id = ? and entity_id = cast(? as uuid) and action = 'task.status_changed'",
+                Long.class, a.organizationId(), id)).isEqualTo(1L);
     }
 
     @Test

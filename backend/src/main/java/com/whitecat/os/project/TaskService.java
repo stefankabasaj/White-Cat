@@ -80,7 +80,7 @@ public class TaskService {
     @Transactional
     public TaskView update(CurrentUser actor, UUID id, TaskRequest request) {
         UUID orgId = actor.organizationId();
-        Task task = require(orgId, id);
+        Task task = requireForUpdate(orgId, id);
         if (!task.getProjectId().equals(request.projectId())) {
             throw ApiException.badRequest("PROJECT_IMMUTABLE", "A task cannot be moved to another project");
         }
@@ -94,7 +94,7 @@ public class TaskService {
     @Transactional
     public TaskView moveToStatus(CurrentUser actor, UUID id, TaskStatus status) {
         UUID orgId = actor.organizationId();
-        Task task = require(orgId, id);
+        Task task = requireForUpdate(orgId, id);
         if (task.getStatus() != status) {
             task.changeStatus(status, Instant.now());
             audit.record(orgId, actor.userId(), "task.status_changed", "task", task.getId(),
@@ -105,14 +105,15 @@ public class TaskService {
 
     @Transactional
     public void delete(CurrentUser actor, UUID id) {
-        Task task = require(actor.organizationId(), id);
+        Task task = requireForUpdate(actor.organizationId(), id);
         tasks.delete(task);
         audit.record(actor.organizationId(), actor.userId(), "task.deleted", "task", id,
                 "Deleted task " + task.getTitle());
     }
 
-    private Task require(UUID organizationId, UUID id) {
-        return tasks.findByIdAndOrganizationId(id, organizationId).orElseThrow(() -> ApiException.notFound("Task"));
+    private Task requireForUpdate(UUID organizationId, UUID id) {
+        return tasks.findForUpdate(id, organizationId)
+                .orElseThrow(() -> ApiException.notFound("Task"));
     }
 
     private Project requireProject(UUID organizationId, UUID projectId) {

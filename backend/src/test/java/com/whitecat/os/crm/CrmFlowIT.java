@@ -12,9 +12,43 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.whitecat.os.AbstractIntegrationTest;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class CrmFlowIT extends AbstractIntegrationTest {
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Test
+    void concurrentStageChangesRecordOnlyOneTransition() throws Exception {
+        Account a = register();
+        UUID won = stageId(a, "Won");
+        String id = createDeal(a, "Close once", stageId(a, "Lead"), 1000).get("id").asText();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> {
+                start.await();
+                return read(call(a, patch("/api/crm/deals/" + id + "/stage"), Map.of("stageId", won.toString()))
+                        .andExpect(status().isOk())).get("stageKind").asText();
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return read(call(a, patch("/api/crm/deals/" + id + "/stage"), Map.of("stageId", won.toString()))
+                        .andExpect(status().isOk())).get("stageKind").asText();
+            });
+            start.countDown();
+            assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo("WON");
+            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("WON");
+        }
+        assertThat(jdbc.queryForObject(
+                "select count(*) from audit_log where organization_id = ? and entity_id = cast(? as uuid) and action = 'deal.stage_changed'",
+                Long.class, a.organizationId(), id)).isEqualTo(1L);
+    }
 
     @Test
     void newOrganizationGetsTheDefaultPipeline() throws Exception {
