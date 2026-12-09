@@ -17,8 +17,6 @@ import com.whitecat.os.project.TaskStatus;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -39,7 +37,7 @@ public class AiService {
     private final TaskService tasks;
     private final AuditService audit;
     private final TransactionTemplate tx;
-    private final ConcurrentHashMap<UUID, AtomicInteger> inFlight = new ConcurrentHashMap<>();
+    private final AiRequestQuota quota = new AiRequestQuota();
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
@@ -74,15 +72,7 @@ public class AiService {
             throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
-        // Include in-flight requests in the quota. This counter is local to one instance.
-        AtomicInteger running = inFlight.computeIfAbsent(orgId, k -> new AtomicInteger());
-        synchronized (running) {
-            if (store.usedThisMonth(orgId) + running.get() >= properties.monthlyRequestLimit()) {
-                throw ApiException.tooManyRequests("This organization has used its "
-                        + properties.monthlyRequestLimit() + " AI requests for this month");
-            }
-            running.incrementAndGet();
-        }
+        quota.reserve(orgId, properties.monthlyRequestLimit(), () -> store.usedThisMonth(orgId));
         try {
             String data = context.build(orgId, organizations.get(orgId).getCurrency());
             String user = data + "\n\nRequest:\n" + prompt;
@@ -103,7 +93,7 @@ public class AiService {
                     LocalDate.now());
             return store.saveCompleted(actor, prompt, llm.model(), result, proposals);
         } finally {
-            running.decrementAndGet(); // Release the in-flight quota slot.
+            quota.release(orgId);
         }
     }
 
@@ -139,9 +129,11 @@ public class AiService {
     public AiActionView reject(CurrentUser actor, UUID actionId) {
         UUID orgId = actor.organizationId();
         AiAction action = store.requireAction(orgId, actionId);
-        store.decide(actor, actionId, AiActionStatus.REJECTED);
-        audit.record(orgId, actor.userId(), "ai.action_rejected", "ai_action", actionId,
-                "Rejected AI-proposed task " + action.getTitle());
+        tx.executeWithoutResult(status -> {
+            store.decide(actor, actionId, AiActionStatus.REJECTED);
+            audit.record(orgId, actor.userId(), "ai.action_rejected", "ai_action", actionId,
+                    "Rejected AI-proposed task " + action.getTitle());
+        });
         return store.view(orgId, actionId);
     }
 }
