@@ -8,14 +8,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.whitecat.os.AbstractIntegrationTest;
+import com.whitecat.os.security.Tokens;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 class AuthFlowIT extends AbstractIntegrationTest {
+
+    @Autowired
+    RefreshTokenRepository refreshTokens;
 
     private ResultActions refresh(String token) throws Exception {
         return mvc.perform(post("/api/auth/refresh")
@@ -101,6 +107,27 @@ class AuthFlowIT extends AbstractIntegrationTest {
                 .andExpect(status().isNoContent());
 
         refresh(account.refreshToken()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void repeatedLogoutDoesNotRewriteTheOriginalRevocationTime() throws Exception {
+        Account account = register();
+        String hash = Tokens.sha256Hex(account.refreshToken());
+
+        mvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("wc_refresh", account.refreshToken()))
+                        .header("X-Requested-With", "test"))
+                .andExpect(status().isNoContent());
+
+        Instant revokedAt = refreshTokens.findByTokenHash(hash).orElseThrow().getRevokedAt();
+        assertThat(revokedAt).isNotNull();
+
+        mvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("wc_refresh", account.refreshToken()))
+                        .header("X-Requested-With", "test"))
+                .andExpect(status().isNoContent());
+
+        assertThat(refreshTokens.findByTokenHash(hash).orElseThrow().getRevokedAt()).isEqualTo(revokedAt);
     }
 
     @Test

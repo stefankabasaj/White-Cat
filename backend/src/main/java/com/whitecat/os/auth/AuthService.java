@@ -165,7 +165,7 @@ public class AuthService {
         if (rawToken == null || rawToken.isBlank()) {
             return;
         }
-        refreshTokens.findByTokenHash(Tokens.sha256Hex(rawToken)).ifPresent(t -> t.revoke(Instant.now()));
+        refreshTokens.findByTokenHash(Tokens.sha256Hex(rawToken)).ifPresent(t -> refreshTokens.revokeIfActive(t.getId(), Instant.now()));
     }
 
     @Transactional
@@ -178,7 +178,7 @@ public class AuthService {
         if (currentRefreshToken != null && !currentRefreshToken.isBlank()) {
             refreshTokens.findByTokenHash(Tokens.sha256Hex(currentRefreshToken))
                     .filter(t -> t.getUserId().equals(actor.userId()))
-                    .ifPresent(t -> t.revoke(Instant.now()));
+                    .ifPresent(t -> refreshTokens.revokeIfActive(t.getId(), Instant.now()));
         }
         return startSession(user, organizationId);
     }

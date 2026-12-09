@@ -31,7 +31,7 @@ public class AutomationEngine {
             order by created_at
             """;
 
-    private static final String CANDIDATES_SQL = """
+    private static final String ELIGIBLE_INVOICES_SQL = """
             select i.id, i.number, c.name as client, (current_date - i.due_date) as days_overdue
             from invoices i
             left join companies c on c.organization_id = i.organization_id and c.id = i.company_id
@@ -39,9 +39,17 @@ public class AutomationEngine {
               and (current_date - i.due_date) >= greatest(:minDays, 1)
               and not exists (select 1 from automation_runs r
                               where r.rule_id = :rule and r.subject_id = i.id)
+            """;
+
+    private static final String CANDIDATES_SQL = ELIGIBLE_INVOICES_SQL + """
             order by i.due_date, i.id
             limit %d
             """.formatted(BATCH);
+
+    private static final String LOCK_CANDIDATE_SQL = ELIGIBLE_INVOICES_SQL + """
+            and i.id = :invoice
+            for no key update of i
+            """;
 
     private static final String CLAIM_SQL = """
             insert into automation_runs (id, organization_id, rule_id, subject_id, subject_label)
@@ -114,9 +122,7 @@ public class AutomationEngine {
                 return false;
             }
             Rule rule = currentRules.getFirst();
-            String candidateSql = CANDIDATES_SQL.replace("order by i.due_date, i.id",
-                    "and i.id = :invoice order by i.due_date, i.id") + " for no key update of i";
-            List<Candidate> current = jdbc.query(candidateSql,
+            List<Candidate> current = jdbc.query(LOCK_CANDIDATE_SQL,
                     new MapSqlParameterSource("org", organizationId).addValue("rule", ruleId)
                             .addValue("minDays", rule.minDays()).addValue("invoice", invoiceId), CANDIDATE_MAPPER);
             return !current.isEmpty() && handle(rule, current.getFirst());
