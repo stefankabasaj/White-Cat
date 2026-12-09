@@ -57,6 +57,10 @@ public class InvitationService {
         }
         final UUID orgId = actor.organizationId();
         organizations.lockMembershipChanges(orgId);
+        Role currentRole = requireCurrentAdmin(actor);
+        if (!currentRole.atLeast(role)) {
+            throw ApiException.forbidden("You cannot invite someone with a role above your own");
+        }
         final String email = Texts.normalizeEmail(rawEmail);
         final Instant now = Instant.now();
 
@@ -105,12 +109,15 @@ public class InvitationService {
         if (!actor.atLeast(Role.ADMIN)) {
             throw ApiException.forbidden("Only admins can revoke invitations");
         }
+        organizations.lockMembershipChanges(actor.organizationId());
+        requireCurrentAdmin(actor);
         Invitation invitation = invitations.findByIdAndOrganizationId(invitationId, actor.organizationId())
                 .orElseThrow(() -> ApiException.notFound("Invitation"));
         Instant now = Instant.now();
         if (invitation.status(now) == Invitation.Status.ACCEPTED) {
             throw ApiException.conflict("INVITATION_ACCEPTED", "This invitation has already been accepted");
         }
+        if (invitation.status(now) == Invitation.Status.REVOKED) return;
         invitation.revoke(now);
         audit.record(actor.organizationId(), actor.userId(), "invitation.revoked", "invitation",
                 invitation.getId(), "Revoked invitation for " + invitation.getEmail());
@@ -148,11 +155,18 @@ public class InvitationService {
         if (memberships.countByOrganizationId(orgId) >= seatLimits.seatLimit(orgId)) {
             throw ApiException.planLimit("This organization has reached its plan's seat limit");
         }
+        if (invitations.acceptIfPending(invitation.getId(), orgId, Instant.now()) == 0) {
+            throw ApiException.gone("INVITATION_INVALID", "This invitation has expired or is no longer valid");
+        }
         Membership membership = memberships.save(new Membership(orgId, userId, invitation.getRole()));
-        invitation.markAccepted(Instant.now());
-        invitations.save(invitation);
         audit.record(orgId, userId, "invitation.accepted", "invitation", invitation.getId(),
                 invitation.getEmail() + " joined as " + invitation.getRole());
         return membership;
+    }
+    private Role requireCurrentAdmin(CurrentUser actor) {
+        return memberships.findByUserIdAndOrganizationId(actor.userId(), actor.organizationId())
+                .map(Membership::getRole)
+                .filter(role -> role.atLeast(Role.ADMIN))
+                .orElseThrow(() -> ApiException.forbidden("Only admins can manage invitations"));
     }
 }

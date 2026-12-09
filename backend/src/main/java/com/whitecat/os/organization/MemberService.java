@@ -36,9 +36,9 @@ public class MemberService {
     public MemberView changeRole(CurrentUser actor, UUID targetUserId, Role newRole) {
         requireAdmin(actor);
         organizations.lockMembershipChanges(actor.organizationId());
+        Role currentRole = find(actor.organizationId(), actor.userId()).getRole();
         Membership target = find(actor.organizationId(), targetUserId);
-        // Nobody may touch, or grant, a role above their own.
-        if (!actor.role().atLeast(target.getRole()) || !actor.role().atLeast(newRole)) {
+        if (!currentRole.atLeast(Role.ADMIN) || !currentRole.atLeast(target.getRole()) || !currentRole.atLeast(newRole)) {
             throw ApiException.forbidden("You cannot assign or change a role above your own");
         }
         if (target.getRole() == Role.OWNER && newRole != Role.OWNER && isLastOwner(actor.organizationId())) {
@@ -61,7 +61,8 @@ public class MemberService {
         }
         organizations.lockMembershipChanges(actor.organizationId());
         Membership target = find(actor.organizationId(), targetUserId);
-        if (!self && !actor.role().atLeast(target.getRole())) {
+        Role currentRole = find(actor.organizationId(), actor.userId()).getRole();
+        if (!self && (!currentRole.atLeast(Role.ADMIN) || !currentRole.atLeast(target.getRole()))) {
             throw ApiException.forbidden("You cannot remove a member with a higher role than yours");
         }
         if (target.getRole() == Role.OWNER && isLastOwner(actor.organizationId())) {
