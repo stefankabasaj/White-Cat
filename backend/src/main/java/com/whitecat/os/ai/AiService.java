@@ -24,12 +24,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * The model can answer and PROPOSE tasks; it can never change data. A proposal only becomes a task when a person
- * with MEMBER rights approves it, and then the task is created through {@link TaskService} as that person, so
- * the normal permission, tenant and validation rules apply. This class is deliberately not transactional: the
- * slow model call must not hold a database transaction (persistence goes through {@link AiStore}).
- */
+/** Coordinates AI requests and approved tasks without holding a transaction during provider calls. */
 @Service
 public class AiService {
 
@@ -79,8 +74,7 @@ public class AiService {
             throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
-        // Requests still waiting for the model are counted too, so concurrent requests cannot overshoot the
-        // monthly limit. In-process only: correct for the single backend instance this project ships with.
+        // Include in-flight requests in the quota. This counter is local to one instance.
         AtomicInteger running = inFlight.computeIfAbsent(orgId, k -> new AtomicInteger());
         synchronized (running) {
             if (store.usedThisMonth(orgId) + running.get() >= properties.monthlyRequestLimit()) {
@@ -119,8 +113,7 @@ public class AiService {
         if (action.getType() != AiActionType.CREATE_TASK) {
             throw ApiException.badRequest("UNSUPPORTED_ACTION", "This kind of proposal cannot be executed");
         }
-        // Claim, task creation and EXECUTED are one transaction: a crash or error can never leave the proposal
-        // APPROVED without a task. On failure everything rolls back and the failure is recorded separately.
+        // Claim and execute in one transaction; record failures after rollback.
         try {
             tx.executeWithoutResult(status -> {
                 store.decide(actor, actionId, AiActionStatus.APPROVED); // 409 if someone decided first

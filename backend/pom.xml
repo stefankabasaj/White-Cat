@@ -15,7 +15,7 @@
     <artifactId>white-cat-os</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <name>white-cat-os</name>
-    <description>White Cat OS - AI-powered business operating system (modular monolith)</description>
+    <description>White Cat OS business management API</description>
 
     <properties>
         <java.version>21</java.version>
@@ -88,7 +88,7 @@
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- Test -->
+        
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -122,7 +122,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
-            <!-- unit tests (*Test); UTC so "today" matches the application and the database -->
+            <!-- Use UTC for unit tests. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -130,7 +130,7 @@
                     <argLine>-Duser.timezone=UTC</argLine>
                 </configuration>
             </plugin>
-            <!-- integration tests (*IT, Testcontainers): must be declared here, the parent only configures it -->
+            <!-- Integration tests use Maven Failsafe. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>

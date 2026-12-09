@@ -15,11 +15,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-/**
- * Calls the Anthropic Messages API and forces a structured answer by requiring the model to use the
- * {@code propose_actions} tool. The model can only suggest; nothing it returns is executed by this class.
- * Upstream error bodies and the API key are never logged or returned to the caller.
- */
+/** Anthropic client using structured tool output. Never logs credentials or upstream error bodies. */
 @Component
 public class AnthropicLlmClient implements LlmClient {
 

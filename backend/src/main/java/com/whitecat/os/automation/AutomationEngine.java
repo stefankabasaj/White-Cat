@@ -15,13 +15,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Evaluates enabled rules. For every overdue SENT invoice that a rule has not handled yet it, in ONE transaction,
- * (1) claims the (rule, invoice) pair with INSERT ... ON CONFLICT DO NOTHING, (2) creates the task, (3) links the
- * task to the claim. Whoever loses the claim creates nothing, so the hourly job, "Run now" and several app
- * instances can overlap without ever producing a duplicate. A failure rolls back claim and task together, so the
- * invoice is retried on the next run instead of being silently skipped.
- */
+/** Claims each rule/invoice pair and creates its task atomically to prevent duplicate follow-ups. */
 @Component
 public class AutomationEngine {
 
@@ -74,7 +68,7 @@ public class AutomationEngine {
         this.tx = tx;
     }
 
-    /** @param organizationId null = every organization (the scheduler); otherwise only that organization. */
+    /** A null organization ID runs rules for all organizations. */
     public RunResult run(UUID organizationId) {
         String sql = RULES_SQL.formatted(organizationId == null ? "" : "and organization_id = :org");
         List<Rule> rules = jdbc.query(sql, new MapSqlParameterSource("org", organizationId),
@@ -96,7 +90,7 @@ public class AutomationEngine {
                         created++;
                     }
                 } catch (RuntimeException e) {
-                    // one bad invoice must not stop the others; the claim rolled back, so it is retried next run
+                    // Continue processing; the failed claim rolls back and can be retried.
                     log.warn("Automation {} failed for invoice {}: {}", rule.id(), candidate.number(), e.toString());
                 }
             }

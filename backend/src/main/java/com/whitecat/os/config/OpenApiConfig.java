@@ -19,7 +19,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("White Cat OS API")
                         .version("0.1.0")
-                        .description("Multi-tenant business operating system API. "
+                        .description("Business management API for agencies and consultancies. "
                                 + "All tenant data is scoped to the organization in the access token."))
                 .components(new Components().addSecuritySchemes(SCHEME,
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))

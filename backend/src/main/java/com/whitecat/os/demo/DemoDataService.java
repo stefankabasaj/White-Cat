@@ -40,11 +40,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Loads clearly-flagged EXAMPLE data (demo = true on every row, shown with an "Example" badge in the
- * UI) so a new organization can explore the product. It is explicit (never automatic), reversible,
- * and removes only rows it created. All company names are fictional.
- */
+/** Creates and removes explicitly marked sample records for an organization. */
 @Service
 public class DemoDataService {
 
@@ -293,7 +289,7 @@ public class DemoDataService {
     @Transactional
     public DemoStatus remove(CurrentUser actor) {
         UUID org = actor.organizationId();
-        // children first; rows from the real data that referenced example rows simply lose the link
+        // Delete dependent sample rows first; preserve real records.
         invoices.deleteDemo(org); // line items go with their invoice (ON DELETE CASCADE)
         expenses.deleteDemo(org);
         projects.deleteDemo(org); // also removes everything inside example projects (ON DELETE CASCADE)

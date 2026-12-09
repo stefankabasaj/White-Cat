@@ -33,11 +33,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Registration, login, refresh-token rotation, organization switching, invitation acceptance and
- * password change. Refresh tokens are single-use: presenting an already-rotated token (outside a
- * short grace window for concurrent tabs) is treated as theft and revokes every session of the user.
- */
+/** Manages authentication, session rotation and account changes. */
 @Service
 public class AuthService {
 
@@ -51,7 +47,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
     private final AppProperties properties;
-    /** Verified against when the email is unknown so response time does not reveal which emails exist. */
+    /** Dummy hash used to reduce email enumeration through response timing. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, MembershipRepository memberships,
@@ -72,13 +68,13 @@ public class AuthService {
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    /** Result of any operation that starts a session; the controller turns it into body + cookie. */
+    
     public record Session(String accessToken, long expiresIn, String refreshToken, MeResponse me) {
     }
 
-    /** Registration attempts are counted per client address (every attempt, not only failures). */
+    /** Count every registration attempt per client address. */
     private static final String REGISTER_KEY = "|register";
-    /** Account-wide failure ceiling = this many times the per-client limit (stops distributed guessing without making lockout trivial). */
+    /** Account-wide limit multiplier for distributed login attempts. */
     private static final int ACCOUNT_LIMIT_FACTOR = 5;
 
     @Transactional
@@ -108,7 +104,7 @@ public class AuthService {
 
         Optional<User> found = users.findByEmail(email);
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
-        // a password longer than BCrypt's 72-byte input can never match one we stored
+        // Reject passwords beyond BCrypt's 72-byte limit.
         boolean passwordMatches = PasswordPolicy.fitsBcrypt(password) && passwordEncoder.matches(password, hash);
         if (!passwordMatches || found.isEmpty() || !found.get().isEnabled()) {
             throttle.recordFailure(throttleKey);
@@ -155,13 +151,13 @@ public class AuthService {
 
         UUID organizationId = stored.getOrganizationId();
         if (!memberships.existsByUserIdAndOrganizationId(user.getId(), organizationId)) {
-            // removed from that organization: fall back to another one the user still belongs to
+            // Fall back to an organization the user can still access.
             organizationId = memberships.findByUserIdOrderByCreatedAtAsc(user.getId()).stream()
                     .findFirst()
                     .map(Membership::getOrganizationId)
                     .orElseThrow(() -> ApiException.unauthorized("Session expired"));
         }
-        // single-use: only one of several concurrent refreshes with this token may win
+        // Only one concurrent refresh may rotate this token.
         if (refreshTokens.revokeIfActive(stored.getId(), now) == 0) {
             throw ApiException.unauthorized("Session expired");
         }
@@ -178,7 +174,7 @@ public class AuthService {
 
     @Transactional
     public Session switchOrganization(CurrentUser actor, UUID organizationId, String currentRefreshToken) {
-        // 404 rather than 403 so organization ids cannot be probed
+        // Return 404 to avoid exposing organization IDs.
         if (!memberships.existsByUserIdAndOrganizationId(actor.userId(), organizationId)) {
             throw ApiException.notFound("Organization");
         }
@@ -204,7 +200,7 @@ public class AuthService {
             if (!PasswordPolicy.fitsBcrypt(request.password())
                     || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
                 throttle.recordFailure(throttleKey);
-                // 400, not 401: the SPA treats 401 as "session expired"
+                // Use 400 so the client preserves the current session.
                 throw ApiException.badRequest("INVALID_CREDENTIALS",
                         "Incorrect password for the existing account");
             }
@@ -231,7 +227,7 @@ public class AuthService {
         }
         PasswordPolicy.requireAcceptable(newPassword);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
-        // every other device is signed out; this device gets a fresh session
+        // Revoke other sessions and issue a new one for this device.
         refreshTokens.revokeAllForUser(user.getId(), Instant.now());
         return startSession(user, actor.organizationId());
     }

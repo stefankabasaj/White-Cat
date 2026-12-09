@@ -16,7 +16,7 @@ public final class Texts {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** Trims; returns null for null or blank so optional columns stay NULL rather than "". */
+    /** Normalize blank optional values to null. */
     public static String trimToNull(String value) {
         if (value == null) {
             return null;
@@ -25,7 +25,7 @@ public final class Texts {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    /** URL-safe slug with a short random suffix so names never collide across tenants. */
+    /** Append a random suffix to reduce slug collisions. */
     public static String slugWithSuffix(String name) {
         String base = transliterate(Normalizer.normalize(name, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
@@ -45,7 +45,7 @@ public final class Texts {
         return base + "-" + suffix;
     }
 
-    /** Letters Unicode normalization cannot decompose into a base letter plus accent. */
+    /** Handle letters not decomposed by Unicode normalization. */
     private static String transliterate(String lowerCased) {
         return lowerCased
                 .replace("ł", "l")

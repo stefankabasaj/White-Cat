@@ -11,38 +11,34 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-/** Validation of the model's suggestions. Pure Java (no Spring), so it is unit-tested directly. */
+/** Validates task suggestions returned by the model. */
 final class AiProposals {
 
     private AiProposals() {
     }
 
-    /**
-     * Keeps only well-formed CREATE_TASK suggestions that point at a project of this organization. Anything the
-     * model got wrong (made-up project id, empty title, unknown type, bad date or priority) is dropped or
-     * defaulted, never trusted.
-     */
-    static List<AiProposal> sanitize(List<RawAction> raw, Predicate<UUID> projectExists, LocalDate today) {
-        List<AiProposal> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (RawAction a : raw) {
-            if (a == null || !"CREATE_TASK".equals(a.type())) {
+    /** Reject invalid or cross-organization task suggestions. */
+    static List<AiProposal> sanitize(List<RawAction> rawActions, Predicate<UUID> projectExists, LocalDate today) {
+        List<AiProposal> proposals = new ArrayList<>();
+        Set<String> seenTasks = new HashSet<>();
+        for (RawAction action : rawActions) {
+            if (action == null || !"CREATE_TASK".equals(action.type())) {
                 continue;
             }
-            UUID projectId = parseUuid(a.projectId());
-            String title = AiContextFormatter.clean(a.title(), 200);
+            UUID projectId = parseUuid(action.projectId());
+            String title = AiContextFormatter.clean(action.title(), 200);
             if (projectId == null || title.isEmpty() || !projectExists.test(projectId)) {
                 continue;
             }
-            if (!seen.add(projectId + "|" + title.toLowerCase())) {
+            if (!seenTasks.add(projectId + "|" + title.toLowerCase())) {
                 continue;
             }
-            String description = AiContextFormatter.clean(a.description(), 2000);
-            String reason = AiContextFormatter.clean(a.reason(), 500);
-            out.add(new AiProposal(projectId, title, description.isEmpty() ? null : description,
-                    parsePriority(a.priority()), parseDate(a.dueDate(), today), reason.isEmpty() ? null : reason));
+            String description = AiContextFormatter.clean(action.description(), 2000);
+            String reason = AiContextFormatter.clean(action.reason(), 500);
+            proposals.add(new AiProposal(projectId, title, description.isEmpty() ? null : description,
+                    parsePriority(action.priority()), parseDate(action.dueDate(), today), reason.isEmpty() ? null : reason));
         }
-        return out;
+        return proposals;
     }
 
     private static UUID parseUuid(String value) {
@@ -61,7 +57,7 @@ final class AiProposals {
             try {
                 return TaskPriority.valueOf(value.strip().toUpperCase());
             } catch (IllegalArgumentException ignored) {
-                // fall through to the default
+                // Unknown priorities use the default.
             }
         }
         return TaskPriority.MEDIUM;

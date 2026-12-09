@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 
-/** Reusable JPA Specifications. Every tenant query starts from {@link #organization(UUID)}. */
+/** Shared JPA specifications for tenant-scoped queries. */
 public final class Specs {
 
     private Specs() {
@@ -29,14 +29,14 @@ public final class Specs {
     }
 
     /** Case-insensitive "contains" across several string properties; LIKE wildcards are escaped. */
-    public static <T> Specification<T> containsAny(String q, String... properties) {
-        if (q == null || q.isBlank()) {
+    public static <T> Specification<T> containsAny(String searchTerm, String... properties) {
+        if (searchTerm == null || searchTerm.isBlank()) {
             return null;
         }
-        String pattern = "%" + escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
+        String pattern = "%" + escapeLike(searchTerm.trim().toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> {
             Predicate[] predicates = Arrays.stream(properties)
-                    .map(p -> cb.like(cb.lower(root.<String>get(p)), pattern, '\\'))
+                    .map(property -> cb.like(cb.lower(root.<String>get(property)), pattern, '\\'))
                     .toArray(Predicate[]::new);
             return cb.or(predicates);
         };
