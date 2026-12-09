@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, restore-857b28d]
   pull_request:
 
 jobs:
@@ -17,7 +17,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-      # Unit tests + Testcontainers integration tests (Docker is available on GitHub-hosted runners).
+      # Integration tests require Docker.
       - run: ./mvnw -B verify
 
   frontend:

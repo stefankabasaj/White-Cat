@@ -1,12 +1,11 @@
-# Status: what is built, what is verified, what is planned
+# Development status
 
-Last updated at the end of the authoring session. **Read this before relying on anything.**
+Historical verification and outstanding development work.
 
 The backend (Java 21 / Spring Boot) was written in an environment where Maven Central was
-unreachable (egress policy), so **no Spring/Java code has been compiled or run**. Nothing below
-that is marked "Verified" has been executed. Do not treat any component as production-ready.
+unreachable (egress policy), so **no Spring/Java code has been compiled or run**. The checks listed below were limited to isolated utilities, SQL and frontend behavior. Do not treat any component as production-ready.
 
-## Verified (executed in the authoring environment)
+## Recorded verification
 
 | Area | How it was verified |
 |---|---|
@@ -26,7 +25,7 @@ that is marked "Verified" has been executed. Do not treat any component as produ
 | API contract consistency (static) | Every frontend TypeScript type matches the field names of its Java DTO record, and every endpoint the frontend calls exists in a Spring controller. All internal Java imports resolve; every JPA entity column exists in the migrations. |
 | `docker compose config` | Compose file is syntactically valid (it refuses to start without `JWT_SECRET` and `POSTGRES_PASSWORD` by design). |
 
-## Written but UNVERIFIED (never compiled or run here)
+## Outstanding verification
 
 * **All Spring Boot code** (135 main Java files): compilation, bean wiring, Spring Security configuration,
   JPA mappings vs. `ddl-auto: validate`, JWT handling, refresh rotation/reuse detection, Redis throttle,
@@ -43,10 +42,10 @@ that is marked "Verified" has been executed. Do not treat any component as produ
 * **GitHub Actions workflow** (`.github/workflows/ci.yml`).
 * `mvnw.cmd` (Windows wrapper).
 
-Expect first-run compile errors or test failures in the backend. Fix them on a machine with Maven access.
+Run the backend build and test suite with Maven access before relying on the application.
 The run order in the README is designed so such failures surface early.
 
-## Implemented in code (subject to the caveats above)
+## Implemented features
 
 * **Identity and tenancy:** register (creates organization + owner), login, rotating refresh tokens with
   reuse detection, logout, switch organization, profile, change password (revokes other sessions).
@@ -73,7 +72,7 @@ The run order in the README is designed so such failures surface early.
   Not built: payments/Stripe, PDF export, emailing invoices, tax, multiple currencies per invoice, recurring invoices.
   Invoice numbers are allocated as max+1 under a per-organization row lock, so simultaneous creates get consecutive
   numbers. "Today" and "this month" are UTC everywhere (application, database session and tests), so due dates roll
-  over at midnight UTC (01:00 in Belgrade in winter); there is no per-organization time zone yet.
+  over at midnight UTC (01:00 in Belgrade in winter); organization-specific time zones are not supported.
 * **AI Workspace:** ask questions about your own data (projects, overdue invoices/tasks, open deals; capped,
   tenant-scoped, sanitised) through the Anthropic Messages API. The model can only **propose** tasks; each proposal
   is a row that does nothing until a person with MEMBER rights approves it (then the task is created through
@@ -99,7 +98,7 @@ The run order in the README is designed so such failures surface early.
   dashboard, companies, contacts, deals (board + list), settings (profile, password, organization,
   members, invitations, plan, activity); loading/empty/error/success states throughout.
 
-## Hardening applied after the code review (written, NOT compiled or run)
+## Security changes awaiting integration tests
 
 * Refresh-token rotation is now atomic (`update ... where revoked_at is null`): of two concurrent refreshes with
   the same token exactly one succeeds.
@@ -124,9 +123,9 @@ Frontend hardening added later (verified in Chromium against the mock API, 8 che
 Still open from the review: no email delivery (invitation and password-reset links are shared by hand), no nonce-based
 CSP, and a tab that loses a simultaneous refresh race retries once, then signs out.
 
-## Planned, NOT built
+## Planned features
 
-These were in the original brief and do **not exist yet**. The sidebar says so; no placeholder pages ship.
+The following features are not implemented.
 
 * Project Management extras: milestones, time tracking, dependencies (basic projects and tasks exist, see above)
 * Finance extras: payments, PDF/email invoices, tax, multi-currency, recurring revenue, cash-flow forecasting

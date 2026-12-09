@@ -1,68 +1,37 @@
-# Architecture and decisions
+# Architecture
 
-## Shape: a modular monolith
+## Application structure
 
-One Spring Boot application, one PostgreSQL database, one Next.js frontend. Modules are Java packages
-under `com.whitecat.os` (`identity`, `organization`, `auth`, `billing`, `audit`, `crm`, `dashboard`,
-`demo`, plus `security`, `config`, `common`). A monolith keeps transactions, deployment and local
-development simple for a product that is still finding its shape; package boundaries keep a later split
-possible.
+White Cat OS uses a modular Spring Boot backend, PostgreSQL and a Next.js frontend. The backend is organized by domain under `com.whitecat.os`: identity, organization, auth, billing, audit, CRM, projects, finance, dashboard, AI, automation and demo data. Security, configuration and common utilities support these modules.
 
-To avoid package cycles, dependencies between modules go through small ports:
+A single deployment keeps transactions and operations manageable while package boundaries separate domain responsibilities.
 
-| Port (owner) | Implemented by | Why |
+| Interface or event | Implementation | Responsibility |
 |---|---|---|
-| `security.PrincipalResolver` | `auth.MembershipPrincipalResolver` | The security filter needs role/membership without depending on `auth`. |
-| `organization.SeatLimitProvider` | `billing.SubscriptionService` | Organizations enforce seat limits without depending on billing. |
-| `OrganizationCreated` event (synchronous) | `crm.PipelineBootstrap`, `billing.SubscriptionService` | New organizations get a pipeline and subscription in the same transaction. |
+| `security.PrincipalResolver` | `auth.MembershipPrincipalResolver` | Resolve membership and roles. |
+| `organization.SeatLimitProvider` | `billing.SubscriptionService` | Enforce organization seat limits. |
+| `OrganizationCreated` | `crm.PipelineBootstrap`, `billing.SubscriptionService` | Initialize the pipeline and subscription in the organization creation transaction. |
 
-## Tenancy
+## Tenant isolation
 
-Shared schema, `organization_id` on every tenant table. Composite foreign keys
-`(organization_id, x_id)` mean the **database itself** rejects a row pointing at another tenant's record.
-Services always take the organization from the authenticated principal (`CurrentUser.organizationId()`),
-never from request bodies or paths. Defence in depth with PostgreSQL row-level security is planned.
+Tenant records are scoped by `organization_id`. Composite foreign keys prevent cross-organization relationships. Services derive the organization from the authenticated principal, not client-supplied identifiers. PostgreSQL row-level security is not implemented.
 
-## Authentication and authorization
+## Authentication
 
-* Access token: JWT (HS256, 15 min), carries only user id + organization id, kept in browser memory.
-* Refresh token: opaque 256-bit random value, stored as a SHA-256 hash, delivered as an HttpOnly
-  `SameSite=Lax` cookie scoped to `/api/auth`. Rotated on use; presenting an already-used token revokes
-  the whole token family (reuse detection) after a short configurable grace window for racing tabs.
-  Refresh/logout require a custom `X-Requested-With` header as a CSRF guard.
-* Roles are **not** put in the token. They are re-read from `memberships` on each request, so removing a
-  member or changing a role takes effect immediately.
-* Passwords: BCrypt (strength 12), 10–72 characters; login does equal work for unknown emails (timing)
-  and is throttled per account/IP (memory by default, Redis optional).
-* 401 means "session expired"; wrong current-password inputs return 400 so the client does not sign out.
+Access tokens are short-lived JWTs stored in browser memory. Refresh tokens are opaque, hashed at rest and delivered through an HttpOnly, SameSite=Lax cookie. Rotation and reuse detection are handled by the API. Refresh and logout require an `X-Requested-With` header.
 
-## Data access
+Membership and roles are resolved from the database on each request. Passwords use BCrypt with cost 12. Login throttling supports local memory or Redis. The frontend treats HTTP 401 as an expired session; invalid current-password submissions return HTTP 400.
 
-Flyway owns the schema; Hibernate runs with `ddl-auto: validate`. UUID primary keys. Entities hold raw UUID
-foreign keys instead of `@ManyToOne` graphs (no lazy-loading surprises, explicit tenant scoping).
-Lists use JPA Specifications with escaped `LIKE` and whitelisted sort keys. The dashboard uses plain SQL
-aggregates (`NamedParameterJdbcTemplate`) so each KPI is one cheap query.
+## Persistence
+
+Flyway manages the schema and Hibernate validates mappings at startup. Entities use UUID references rather than implicit relationship loading. List queries use JPA specifications, escaped search patterns and allowed sort fields. Dashboard metrics use SQL aggregates.
 
 ## Frontend
 
-Next.js App Router, React, Tailwind 4 design tokens (CSS variables; light and dark). `/api/*` is proxied
-by Next.js to the backend so the refresh cookie is first-party and no CORS is needed in production.
-Server state is TanStack Query, keyed by organization id and cleared on organization switch/logout so one
-tenant's data cannot linger on screen. UI primitives are small and local (native `<dialog>` for sheets and
-confirmations). Charts are plain HTML/CSS bars: no chart library until a chart needs more than that.
+Next.js serves the UI and proxies `/api/*` to the backend. TanStack Query manages server state; organization-specific caches are cleared when switching organizations or signing out. Shared components and CSS variables provide light and dark themes.
 
-## Product honesty rules applied
+## Business modules
 
-No mock endpoints or hardcoded metrics. Anything computed is computed from rows. Seeded sample data is
-flagged in the database (`demo` column) and in the UI, and can be removed in one click. Unbuilt modules are
-absent from navigation rather than faked.
+Projects and finance share the tenant-scoped data model. The AI workspace uses a provider interface and persists suggestions for manual approval. Automations use a unique claim per rule and invoice to prevent duplicate tasks. Sample records are explicitly marked and can be removed by administrators.
 
-## How the planned modules plug in
-
-* **Projects / Finance:** new packages with their own migrations; they may reference `crm.Company` ids via
-  the same composite-FK pattern, and publish figures to `dashboard` through a read-only query port.
-* **AI Workspace:** an `ai` package behind a provider interface; every action that changes data is stored as
-  a *proposed action* and only executes after an authorized user approves it (audit-logged).
-* **Automations:** a rules table plus a scheduler; actions reuse the same service layer (and permission
-  checks) as the UI.
-* **Integrations / payments:** webhooks received through a dedicated controller with signature verification.
+Payments, email delivery and external integrations are not implemented. See [development status](STATUS.md) for verification gaps and remaining work.
