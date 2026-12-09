@@ -135,8 +135,7 @@ public class TaskService {
             return List.of();
         }
         Set<UUID> projectIds = items.stream().map(Task::getProjectId).collect(Collectors.toSet());
-        Map<UUID, String> projectNames = projects.findAllById(projectIds).stream()
-                .filter(p -> p.getOrganizationId().equals(organizationId))
+        Map<UUID, String> projectNames = projects.findByOrganizationIdAndIdIn(organizationId, projectIds).stream()
                 .collect(Collectors.toMap(Project::getId, Project::getName));
         Set<UUID> assigneeIds = items.stream().map(Task::getAssigneeId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());

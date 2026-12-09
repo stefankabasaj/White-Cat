@@ -96,11 +96,11 @@ public class InvoiceService {
         return toViews(orgId, List.of(invoice)).get(0);
     }
 
-    /** Only drafts can be edited: a sent invoice is a record the client has seen. */
+    /** Only drafts can be edited. */
     @Transactional
     public InvoiceView update(CurrentUser actor, UUID id, InvoiceRequest request) {
         UUID orgId = actor.organizationId();
-        Invoice invoice = require(orgId, id);
+        Invoice invoice = requireForUpdate(orgId, id);
         if (invoice.getStatus() != InvoiceStatus.DRAFT) {
             throw ApiException.conflict("INVOICE_LOCKED", "Only draft invoices can be edited. Move it back to draft first.");
         }
@@ -117,7 +117,7 @@ public class InvoiceService {
     @Transactional
     public InvoiceView changeStatus(CurrentUser actor, UUID id, InvoiceStatus status) {
         UUID orgId = actor.organizationId();
-        Invoice invoice = require(orgId, id);
+        Invoice invoice = requireForUpdate(orgId, id);
         if (invoice.getStatus() != status) {
             if (!invoice.getStatus().allowedNext().contains(status)) {
                 throw ApiException.conflict("INVALID_TRANSITION",
@@ -134,16 +134,21 @@ public class InvoiceService {
         return toViews(orgId, List.of(invoice)).get(0);
     }
 
-    /** Only drafts and voided invoices can be deleted; anything that was sent stays on record. */
+    /** Only drafts and voided invoices can be deleted. */
     @Transactional
     public void delete(CurrentUser actor, UUID id) {
-        Invoice invoice = require(actor.organizationId(), id);
+        Invoice invoice = requireForUpdate(actor.organizationId(), id);
         if (invoice.getStatus() == InvoiceStatus.SENT || invoice.getStatus() == InvoiceStatus.PAID) {
-            throw ApiException.conflict("INVOICE_LOCKED", "A sent or paid invoice cannot be deleted. Void it instead.");
+            throw ApiException.conflict("INVOICE_LOCKED", "Move a sent invoice to void before deleting it. Paid invoices must first return to sent.");
         }
         invoices.delete(invoice); // line items are removed by ON DELETE CASCADE
         audit.record(actor.organizationId(), actor.userId(), "invoice.deleted", "invoice", id,
                 "Deleted invoice " + invoice.getNumber());
+    }
+
+    private Invoice requireForUpdate(UUID organizationId, UUID id) {
+        return invoices.findForUpdate(id, organizationId)
+                .orElseThrow(() -> ApiException.notFound("Invoice"));
     }
 
     private Invoice require(UUID organizationId, UUID id) {

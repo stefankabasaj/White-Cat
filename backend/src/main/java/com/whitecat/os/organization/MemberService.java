@@ -17,11 +17,14 @@ public class MemberService {
     private final MembershipRepository memberships;
     private final UserRepository users;
     private final AuditService audit;
+    private final OrganizationRepository organizations;
 
-    public MemberService(MembershipRepository memberships, UserRepository users, AuditService audit) {
+    public MemberService(MembershipRepository memberships, UserRepository users, AuditService audit,
+                         OrganizationRepository organizations) {
         this.memberships = memberships;
         this.users = users;
         this.audit = audit;
+        this.organizations = organizations;
     }
 
     @Transactional(readOnly = true)
@@ -32,6 +35,7 @@ public class MemberService {
     @Transactional
     public MemberView changeRole(CurrentUser actor, UUID targetUserId, Role newRole) {
         requireAdmin(actor);
+        organizations.lockMembershipChanges(actor.organizationId());
         Membership target = find(actor.organizationId(), targetUserId);
         // Nobody may touch, or grant, a role above their own.
         if (!actor.role().atLeast(target.getRole()) || !actor.role().atLeast(newRole)) {
@@ -55,6 +59,7 @@ public class MemberService {
         if (!self) {
             requireAdmin(actor);
         }
+        organizations.lockMembershipChanges(actor.organizationId());
         Membership target = find(actor.organizationId(), targetUserId);
         if (!self && !actor.role().atLeast(target.getRole())) {
             throw ApiException.forbidden("You cannot remove a member with a higher role than yours");

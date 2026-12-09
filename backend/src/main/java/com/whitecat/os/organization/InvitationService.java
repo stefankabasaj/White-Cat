@@ -56,6 +56,7 @@ public class InvitationService {
             throw ApiException.forbidden("You cannot invite someone with a role above your own");
         }
         final UUID orgId = actor.organizationId();
+        organizations.lockMembershipChanges(orgId);
         final String email = Texts.normalizeEmail(rawEmail);
         final Instant now = Instant.now();
 
@@ -140,6 +141,7 @@ public class InvitationService {
     @Transactional
     public Membership accept(Invitation invitation, UUID userId) {
         UUID orgId = invitation.getOrganizationId();
+        organizations.lockMembershipChanges(orgId);
         if (memberships.existsByUserIdAndOrganizationId(userId, orgId)) {
             throw ApiException.conflict("ALREADY_MEMBER", "You are already a member of this organization");
         }
