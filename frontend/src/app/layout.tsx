@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "White Cat OS", template: "%s · White Cat OS" },
-  description: "The business operating system for agencies, consultancies and digital teams.",
+  description: "Client, project and financial management for agencies and consultancies.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

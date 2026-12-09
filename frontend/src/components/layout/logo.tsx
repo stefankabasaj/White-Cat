@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-/** Simple geometric mark + wordmark. Uses currentColor so it works in both themes. */
+
 export function Logo({ className, showWordmark = true }: { className?: string; showWordmark?: boolean }) {
   return (
     <span className={cn("inline-flex items-center gap-2 text-fg", className)}>

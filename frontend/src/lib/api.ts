@@ -1,13 +1,6 @@
 import type { AuthResponse } from "./types";
 
-/**
- * Thin fetch client for the Spring Boot API (proxied under /api by Next.js).
- *
- * - The short-lived access token lives only in memory (never localStorage), so XSS cannot steal a
- *   long-lived credential. The refresh token is an HttpOnly cookie the browser sends on its own.
- * - A 401 triggers exactly one refresh (single-flight across concurrent requests) and one retry.
- * - Errors are normalised into ApiError, including per-field validation messages.
- */
+/** API client with in-memory access tokens and shared cookie refresh. */
 
 const CSRF_HEADER = { "X-Requested-With": "whitecat" };
 
@@ -44,13 +37,12 @@ export function setSession(session: AuthResponse | null): void {
 
 let inflightRefresh: Promise<AuthResponse | null> | null = null;
 
-/** Exchanges the refresh cookie for a new session. Concurrent callers share one network request. */
+/** Concurrent callers share the same refresh request. */
 export function refreshSession(): Promise<AuthResponse | null> {
   if (!inflightRefresh) {
     inflightRefresh = (async () => {
       try {
-        // A second browser tab may rotate the cookie at the same moment and win the race, which makes this
-        // attempt fail with 401 although the browser now holds a valid cookie. One retry picks that up.
+        // Another tab may have rotated the cookie. Retry once.
         for (let attempt = 0; attempt < 2; attempt++) {
           const response = await fetch("/api/auth/refresh", {
             method: "POST",
@@ -69,7 +61,7 @@ export function refreshSession(): Promise<AuthResponse | null> {
         setSession(null);
         return null;
       } catch {
-        // network failure: do not sign the user out because the server was briefly unreachable
+        // Preserve the session on network failures.
         return null;
       } finally {
         inflightRefresh = null;

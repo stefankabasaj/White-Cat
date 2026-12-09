@@ -54,12 +54,12 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Overview" description={`${me.organization.name} · live from your CRM records`} actions={actions} />
+      <PageHeader title="Overview" description={`${me.organization.name} · Business overview`} actions={actions} />
 
       {demoLoaded ? (
         <div className="mb-6 flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-warning" role="note">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>This workspace contains fictional example records. Nothing here is real business data.</span>
+          <span>This workspace contains sample records.</span>
         </div>
       ) : null}
 
@@ -73,8 +73,8 @@ export default function DashboardPage() {
         <Card>
           <EmptyState
             icon={LayoutDashboard}
-            title="Nothing to show yet"
-            description="The overview is calculated from your deals, companies and contacts. Add your first record, or load clearly-marked example data to explore."
+            title="No records yet"
+            description="Add your first record or load sample data to explore the dashboard."
             action={
               <>
                 <Link
@@ -189,7 +189,7 @@ function DashboardBody({ data }: { data: DashboardSummary }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Needs attention" description="Computed from current records" />
+          <CardHeader title="Needs attention" description="Items to review" />
           {data.signals.length === 0 ? (
             <p className="px-4 py-6 text-[13px] text-fg-subtle">Nothing needs attention right now.</p>
           ) : (

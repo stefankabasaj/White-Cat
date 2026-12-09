@@ -49,7 +49,7 @@ export default function RegisterPage() {
   return (
     <AuthCard
       title="Create your organization"
-      description="You'll be the owner. Invite your team afterwards."
+      description="Create a workspace, then invite your team."
       footer={
         <>
           Already have an account?{" "}

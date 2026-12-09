@@ -50,7 +50,7 @@ export default function AiWorkspacePage() {
     },
     onError: (error) => {
       setAskError(describeError(error));
-      // a failed call is still recorded (and counted), so refresh history and usage
+      // Failed requests count toward the quota.
       void queryClient.invalidateQueries({ queryKey: orgScope(org) });
     },
   });
@@ -70,13 +70,13 @@ export default function AiWorkspacePage() {
     <>
       <PageHeader
         title="AI Workspace"
-        description="Ask about your data. The assistant can only suggest tasks: nothing is created until a person approves it."
+        description="Ask about your workspace and review suggested tasks before creating them."
       />
 
       {status.isSuccess && !status.data.configured ? (
         <div className="mb-4 flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-warning" role="note">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>The AI workspace isn&apos;t configured on this server. An administrator needs to set an API key (see the setup guide). Existing history stays visible.</span>
+          <span>AI is unavailable until an administrator configures the API key. You can still view previous requests.</span>
         </div>
       ) : null}
 
@@ -89,7 +89,7 @@ export default function AiWorkspacePage() {
               maxLength={MAX_PROMPT}
               rows={3}
               disabled={!canAsk || ask.isPending}
-              placeholder={configured ? "e.g. Which invoices are overdue?" : "Not available until the server has an API key"}
+              placeholder={configured ? "e.g. Which invoices are overdue?" : "AI is not configured"}
             />
           </Field>
           {askError ? (
@@ -128,7 +128,7 @@ export default function AiWorkspacePage() {
         </Card>
       ) : history.data.items.length === 0 ? (
         <Card>
-          <EmptyState icon={Sparkles} title="No questions yet" description="Ask something above. Answers and any proposed tasks appear here." />
+          <EmptyState icon={Sparkles} title="No questions yet" description="Ask a question to see answers and suggested tasks." />
         </Card>
       ) : (
         <div className="grid gap-4">
@@ -171,7 +171,7 @@ function RequestCard({ request, canWrite }: { request: AiRequest; canWrite: bool
         )}
         {request.actions.length > 0 ? (
           <div className="grid gap-2">
-            <p className="text-xs font-medium text-fg-subtle">Proposed tasks (need your approval)</p>
+            <p className="text-xs font-medium text-fg-subtle">Tasks awaiting approval</p>
             {request.actions.map((action) => (
               <ActionRow key={action.id} action={action} canWrite={canWrite} />
             ))}
@@ -195,7 +195,7 @@ function ActionRow({ action, canWrite }: { action: AiAction; canWrite: boolean }
     },
     onError: (error) => {
       toast.error(describeError(error));
-      // the proposal may have been decided by someone else or failed: show its real state
+      // Refresh the decision in case another member acted first.
       void queryClient.invalidateQueries({ queryKey: orgScope(org) });
     },
   });

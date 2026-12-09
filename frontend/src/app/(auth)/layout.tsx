@@ -12,7 +12,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    // An already signed-in user may still open an invitation link; that page navigates on its own once accepted.
+    // Signed-in users can still accept invitations or open password-reset links.
     if (status === "authenticated" && !pathname.startsWith("/accept-invitation") && !pathname.startsWith("/reset-password")) router.replace("/dashboard");
   }, [status, router, pathname]);
 

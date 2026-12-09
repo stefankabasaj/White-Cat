@@ -30,7 +30,7 @@ const NAV: { href: string; label: string; icon: typeof Wallet; exact?: boolean }
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-/** Redirects anonymous visitors to /login; renders the shell only for an authenticated session. */
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const router = useRouter();
@@ -51,7 +51,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  // the drawer is "open for" the page it was opened on, so navigating closes it without an effect
+  // Close the drawer when the route changes.
   const [drawerFor, setDrawerFor] = useState<string | null>(null);
   const drawer = drawerFor === pathname;
   const setDrawer = (open: boolean) => setDrawerFor(open ? pathname : null);

@@ -28,9 +28,9 @@ interface AuthContextValue {
   acceptInvitation: (input: AcceptInvitationInput) => Promise<void>;
   logout: () => Promise<void>;
   switchOrganization: (organizationId: string) => Promise<void>;
-  /** replace the cached profile (after renaming the organization or updating the profile) */
+  /** Update the cached profile. */
   updateMe: (me: Me) => void;
-  /** true when the current role is at least `minimum` */
+  
   can: (minimum: Role) => boolean;
 }
 
@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState({ status: "unauthenticated", me: null });
       }
     });
-    // restore the session from the HttpOnly refresh cookie on first load
+    // Restore the session from the refresh cookie.
     void refreshSession().then((session) => {
       if (!session) {
         setState((current) => (current.status === "loading" ? { status: "unauthenticated", me: null } : current));
@@ -148,7 +148,7 @@ export function useAuth(): AuthContextValue {
   return context;
 }
 
-/** For pages inside the authenticated shell, where `me` is guaranteed to exist. */
+/** For authenticated routes only. */
 export function useMe(): Me {
   const { me } = useAuth();
   if (!me) throw new Error("useMe requires an authenticated session");
