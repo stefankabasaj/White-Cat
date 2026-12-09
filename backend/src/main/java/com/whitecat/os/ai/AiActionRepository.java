@@ -33,4 +33,17 @@ public interface AiActionRepository extends JpaRepository<AiAction, UUID> {
             """)
     int finish(@Param("id") UUID id, @Param("org") UUID organizationId, @Param("to") AiActionStatus to,
                @Param("task") UUID taskId, @Param("error") String error);
+
+    /**
+     * Records a failed approval in one step (PENDING -> FAILED). Used after the approval transaction rolled back,
+     * so the proposal never stays APPROVED without a task. Returns 0 when somebody else decided first.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update AiAction a set a.status = com.whitecat.os.ai.AiActionStatus.FAILED, a.decidedBy = :user,
+                a.decidedAt = :now, a.error = :error
+            where a.id = :id and a.organizationId = :org and a.status = com.whitecat.os.ai.AiActionStatus.PENDING
+            """)
+    int failPending(@Param("id") UUID id, @Param("org") UUID organizationId, @Param("user") UUID userId,
+                    @Param("now") Instant now, @Param("error") String error);
 }

@@ -73,14 +73,14 @@ function PasswordForm() {
       setCurrent("");
       setNext("");
       setError(null);
-      toast.success("Password changed. Other devices were signed out.");
+      toast.success("Password changed. Other devices will be signed out within 15 minutes.");
     },
     onError: (err) => setError(err instanceof ApiError ? err.fieldErrors.newPassword ?? err.message : describeError(err)),
   });
 
   return (
     <Card>
-      <CardHeader title="Password" description="Changing it signs you out everywhere else." />
+      <CardHeader title="Password" description="Changing it signs you out on other devices (within 15 minutes)." />
       <form
         className="grid gap-4 p-4"
         onSubmit={(event: FormEvent) => {

@@ -44,7 +44,7 @@ function ResetPassword() {
   }
   if (done) {
     return (
-      <AuthCard title="Password updated" description="You were signed out everywhere. Sign in with your new password.">
+      <AuthCard title="Password updated" description="Other sessions end within 15 minutes. Sign in with your new password.">
         <Link href="/login" className="text-[13px] font-medium text-fg hover:underline">
           Go to sign in
         </Link>

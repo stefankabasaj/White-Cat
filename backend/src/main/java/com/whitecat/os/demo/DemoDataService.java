@@ -264,6 +264,7 @@ public class DemoDataService {
                 tasks.save(task);
             }
         }
+        invoices.lockNumbering(org);
         int nextNumber = invoices.highestNumber(org) + 1;
         for (InvoiceSeed seed : INVOICES) {
             Invoice invoice = new Invoice(org, "INV-%04d".formatted(nextNumber++), actor.userId(), true);

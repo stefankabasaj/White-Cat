@@ -84,6 +84,7 @@ public class InvoiceService {
     public InvoiceView create(CurrentUser actor, InvoiceRequest request) {
         UUID orgId = actor.organizationId();
         validate(orgId, request);
+        invoices.lockNumbering(orgId); // released at commit
         String number = "INV-%04d".formatted(invoices.highestNumber(orgId) + 1);
         Invoice invoice = new Invoice(orgId, number, actor.userId(), false);
         invoice.apply(request.companyId(), request.projectId(), request.issueDate(), request.dueDate(),

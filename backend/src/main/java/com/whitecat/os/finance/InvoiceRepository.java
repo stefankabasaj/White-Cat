@@ -12,6 +12,13 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID>, JpaSpec
 
     Optional<Invoice> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
+    /**
+     * Serializes invoice numbering per organization for the rest of the transaction, so two concurrent creates
+     * cannot both compute the same max+1. NO KEY UPDATE does not block inserts that reference the organization.
+     */
+    @Query(value = "select 1 from organizations where id = :orgId for no key update", nativeQuery = true)
+    Integer lockNumbering(@Param("orgId") UUID organizationId);
+
     /** Highest numeric suffix of this organization's INV-nnnn numbers (0 when there are none). */
     @Query(value = """
             select coalesce(max(cast(substring(number from 5) as integer)), 0)

@@ -150,7 +150,7 @@ function MemberList({ isAdmin }: { isAdmin: boolean }) {
         <div className="m-4 rounded-md border border-border bg-surface p-3 text-[13px]" role="status">
           <p className="font-medium text-fg">Password reset link for {issued.member.fullName}</p>
           <p className="mt-0.5 text-xs text-fg-subtle">
-            Shown once. Share it with them yourself; it works once and expires {formatRelativeFuture(issued.reset.expiresAt)}. They will be signed out everywhere when they use it.
+            Shown once. Share it with them yourself; it works once and expires {formatRelativeFuture(issued.reset.expiresAt)}. Using it signs them out on all devices within 15 minutes.
           </p>
           <div className="mt-2 flex items-center gap-2">
             <Input readOnly value={issued.reset.resetUrl} onFocus={(e) => e.currentTarget.select()} aria-label="Password reset link" />

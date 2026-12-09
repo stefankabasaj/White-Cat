@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The model can answer and PROPOSE tasks; it can never change data. A proposal only becomes a task when a person
@@ -40,10 +41,11 @@ public class AiService {
     private final OrganizationService organizations;
     private final TaskService tasks;
     private final AuditService audit;
+    private final TransactionTemplate tx;
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
-                     AuditService audit) {
+                     AuditService audit, TransactionTemplate tx) {
         this.llm = llm;
         this.properties = properties;
         this.store = store;
@@ -52,6 +54,7 @@ public class AiService {
         this.organizations = organizations;
         this.tasks = tasks;
         this.audit = audit;
+        this.tx = tx;
     }
 
     public AiStatus status(UUID organizationId) {
@@ -103,18 +106,25 @@ public class AiService {
         if (action.getType() != AiActionType.CREATE_TASK) {
             throw ApiException.badRequest("UNSUPPORTED_ACTION", "This kind of proposal cannot be executed");
         }
-        store.decide(actor, actionId, AiActionStatus.APPROVED); // 409 if someone decided first
+        // Claim, task creation and EXECUTED are one transaction: a crash or error can never leave the proposal
+        // APPROVED without a task. On failure everything rolls back and the failure is recorded separately.
         try {
-            TaskView task = tasks.create(actor, new TaskRequest(action.getProjectId(), action.getTitle(),
-                    action.getDescription(), TaskStatus.TODO, action.getPriority(), null, action.getDueDate()));
-            store.finish(actor, actionId, AiActionStatus.EXECUTED, task.id(), null);
-            audit.record(orgId, actor.userId(), "ai.action_approved", "ai_action", actionId,
-                    "Approved AI-proposed task " + action.getTitle());
+            tx.executeWithoutResult(status -> {
+                store.decide(actor, actionId, AiActionStatus.APPROVED); // 409 if someone decided first
+                TaskView task = tasks.create(actor, new TaskRequest(action.getProjectId(), action.getTitle(),
+                        action.getDescription(), TaskStatus.TODO, action.getPriority(), null, action.getDueDate()));
+                store.finish(actor, actionId, AiActionStatus.EXECUTED, task.id(), null);
+                audit.record(orgId, actor.userId(), "ai.action_approved", "ai_action", actionId,
+                        "Approved AI-proposed task " + action.getTitle());
+            });
         } catch (ApiException e) {
-            store.finish(actor, actionId, AiActionStatus.FAILED, null, e.getMessage());
+            if (!"ACTION_ALREADY_DECIDED".equals(e.getCode())) {
+                store.fail(actor, actionId, e.getMessage());
+            }
             throw e;
         } catch (RuntimeException e) {
-            store.finish(actor, actionId, AiActionStatus.FAILED, null, "Unexpected error while creating the task");
+            log.warn("Approving AI action {} failed", actionId, e);
+            store.fail(actor, actionId, "Unexpected error while creating the task");
             throw e;
         }
         return store.view(orgId, actionId);

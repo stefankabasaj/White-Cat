@@ -105,6 +105,12 @@ public class AiStore {
         actions.finish(actionId, actor.organizationId(), to, taskId, truncate(error, 300));
     }
 
+    /** Marks a still-pending proposal as FAILED; a no-op if somebody else decided it meanwhile. */
+    @Transactional
+    public void fail(CurrentUser actor, UUID actionId, String error) {
+        actions.failPending(actionId, actor.organizationId(), actor.userId(), Instant.now(), truncate(error, 300));
+    }
+
     @Transactional(readOnly = true)
     public AiActionView view(UUID organizationId, UUID actionId) {
         AiAction action = requireAction(organizationId, actionId);
