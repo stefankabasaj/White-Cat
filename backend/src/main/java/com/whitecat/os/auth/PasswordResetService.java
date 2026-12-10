@@ -63,6 +63,7 @@ public class PasswordResetService {
         }
         organizations.lockMembershipChanges(actor.organizationId());
         Role issuerRole = memberships.findEnabledPrincipal(actor.userId(), actor.organizationId())
+                .filter(principal -> principal.credentialVersion().equals(actor.credentialVersion()))
                 .map(CurrentUser::role).filter(role -> role.atLeast(Role.ADMIN))
                 .orElseThrow(() -> ApiException.forbidden("Only admins can issue reset links"));
         // Return 404 for targets outside this organization.
@@ -76,7 +77,8 @@ public class PasswordResetService {
             throw ApiException.conflict("MULTI_ORGANIZATION_ACCOUNT",
                     "This person belongs to other organizations too, so only they can change their password");
         }
-        User user = users.findById(targetUserId).orElseThrow(() -> ApiException.notFound("Member"));
+        User user = users.findForCredentialChange(targetUserId).filter(User::isEnabled)
+                .orElseThrow(() -> ApiException.notFound("Member"));
 
         Instant now = Instant.now();
         Instant expires = now.plus(TTL);
@@ -84,12 +86,14 @@ public class PasswordResetService {
         jdbc.update("update password_resets set closed_at = :now where user_id = :user and closed_at is null",
                 new MapSqlParameterSource("now", java.sql.Timestamp.from(now)).addValue("user", targetUserId));
         jdbc.update("""
-                insert into password_resets (id, user_id, organization_id, token_hash, created_by, created_at, expires_at)
-                values (:id, :user, :org, :hash, :actor, :now, :expires)
+                insert into password_resets (id, user_id, organization_id, token_hash, created_by,
+                                             created_at, expires_at, credential_version)
+                values (:id, :user, :org, :hash, :actor, :now, :expires, :version)
                 """, new MapSqlParameterSource("id", UUID.randomUUID()).addValue("user", targetUserId)
                 .addValue("org", actor.organizationId()).addValue("hash", Tokens.sha256Hex(token))
                 .addValue("actor", actor.userId()).addValue("now", java.sql.Timestamp.from(now))
-                .addValue("expires", java.sql.Timestamp.from(expires)));
+                .addValue("expires", java.sql.Timestamp.from(expires))
+                .addValue("version", user.getCredentialVersion()));
         audit.record(actor.organizationId(), actor.userId(), "user.password_reset_issued", "user", targetUserId,
                 "Issued a password reset link for " + user.getEmail());
         return new IssuedReset(properties.frontendBaseUrl() + "/reset-password?token=" + token, expires);
@@ -102,7 +106,7 @@ public class PasswordResetService {
         PasswordPolicy.requireAcceptable(newPassword);
 
         var rows = jdbc.queryForList("""
-                select id, user_id, organization_id, created_by from password_resets
+                select id, user_id, organization_id, created_by, credential_version from password_resets
                 where token_hash = :hash and closed_at is null and expires_at > now()
                 """, new MapSqlParameterSource("hash", Tokens.sha256Hex(token == null ? "" : token)));
         if (rows.isEmpty()) {
@@ -113,6 +117,7 @@ public class PasswordResetService {
         UUID userId = (UUID) rows.get(0).get("user_id");
         UUID orgId = (UUID) rows.get(0).get("organization_id");
         UUID issuerId = (UUID) rows.get(0).get("created_by");
+        UUID credentialVersion = (UUID) rows.get(0).get("credential_version");
         // Serialize with membership changes in the issuing organization, then recheck authorization.
         organizations.lockMembershipChanges(orgId);
         List<Membership> currentMemberships = memberships.findByUserIdOrderByCreatedAtAsc(userId);
@@ -125,7 +130,9 @@ public class PasswordResetService {
                 || users.findById(issuerId).filter(User::isEnabled).isEmpty()) {
             throw invalid();
         }
+        // A link issued before a password change cannot reset the new password.
         User user = users.findForCredentialChange(userId).filter(User::isEnabled)
+                .filter(account -> account.getCredentialVersion().equals(credentialVersion))
                 .orElseThrow(PasswordResetService::invalid);
         // Only one concurrent redemption may close the link.
         int closed = jdbc.update("update password_resets set closed_at = now() where id = :id and closed_at is null and expires_at > now()",

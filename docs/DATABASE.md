@@ -1,6 +1,6 @@
 # Database model
 
-The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V11. They omit most non-key fields and secondary user references for readability.
+The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V12. They omit most non-key fields and secondary user references for readability.
 
 ## Identity and organization
 
@@ -39,7 +39,7 @@ erDiagram
     }
 ```
 
-Membership is unique per user and organization. V10 adds credential versions to users and refresh tokens to support revocation.
+Membership is unique per user and organization. V10 adds credential versions to users and refresh tokens to support revocation. V12 binds password reset links to the target's credential version and closes legacy open links.
 
 ## CRM, project delivery and finance
 

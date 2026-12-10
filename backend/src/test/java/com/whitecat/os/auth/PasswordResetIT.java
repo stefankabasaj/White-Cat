@@ -1,5 +1,6 @@
 package com.whitecat.os.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,6 +10,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.whitecat.os.AbstractIntegrationTest;
 import jakarta.servlet.http.Cookie;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -55,6 +59,48 @@ class PasswordResetIT extends AbstractIntegrationTest {
         // single use
         redeem(token, "another-new-password-2").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_RESET_LINK"));
+    }
+
+    @Test
+    void passwordChangeInvalidatesAnEarlierResetLink() throws Exception {
+        Account owner = register();
+        Account member = addMember(owner, "MEMBER");
+        String oldToken = issue(owner, member);
+        call(member, post("/api/me/password"), Map.of("currentPassword", PASSWORD,
+                "newPassword", NEW_PASSWORD)).andExpect(status().isOk());
+
+        redeem(oldToken, "attempted-overwrite-123").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RESET_LINK"));
+        login(member.email(), NEW_PASSWORD).andExpect(status().isOk());
+
+        String freshToken = issue(owner, member);
+        redeem(freshToken, "newly-authorized-password").andExpect(status().isNoContent());
+        login(member.email(), "newly-authorized-password").andExpect(status().isOk());
+    }
+
+    @Test
+    void concurrentRedemptionsCannotBothChangeThePassword() throws Exception {
+        Account owner = register();
+        Account member = addMember(owner, "MEMBER");
+        String token = issue(owner, member);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> {
+                start.await();
+                return redeem(token, "first-new-password").andReturn().getResponse().getStatus();
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return redeem(token, "second-new-password").andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            int firstStatus = first.get(20, TimeUnit.SECONDS);
+            int secondStatus = second.get(20, TimeUnit.SECONDS);
+            assertThat(new int[]{firstStatus, secondStatus}).containsExactlyInAnyOrder(204, 400);
+            String winningPassword = firstStatus == 204 ? "first-new-password" : "second-new-password";
+            login(member.email(), winningPassword).andExpect(status().isOk());
+        }
     }
 
     @Test

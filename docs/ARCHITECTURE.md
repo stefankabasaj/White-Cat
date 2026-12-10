@@ -66,7 +66,7 @@ Tenant records are scoped by `organization_id`. Composite foreign keys constrain
 
 Access tokens are short-lived JWTs stored in browser memory. Refresh tokens are opaque, hashed at rest and delivered through an HttpOnly, SameSite=Lax cookie. Rotation and reuse detection are handled by the API. Refresh and logout require an `X-Requested-With` header.
 
-Membership, account status, role and credential version are resolved in one database query per bearer-authenticated request. Password changes and resets rotate the credential version; subsequent requests using old access or refresh tokens are rejected. Requests already in progress are not canceled. Passwords use BCrypt with cost 12. Login throttling supports local memory or Redis. The frontend attempts a shared refresh after an authenticated HTTP 401 and retries only within the original workspace. Invalid current-password submissions return HTTP 400.
+Membership, account status, role and credential version are resolved in one database query per bearer-authenticated request. Password changes and resets rotate the credential version; subsequent requests using old access or refresh tokens are rejected. Password reset links are bound to the target account's credential version and checked under the user row lock. Requests already in progress are not canceled. Passwords use BCrypt with cost 12. Login throttling supports local memory or Redis. The frontend attempts a shared refresh after an authenticated HTTP 401 and retries only within the original workspace. Invalid current-password submissions return HTTP 400.
 
 ## Persistence
 
