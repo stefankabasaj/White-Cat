@@ -99,7 +99,7 @@ jobs:
           token=$(jq -er '.accessToken' <<< "$session")
           curl --fail --silent --show-error -H "Authorization: Bearer $token" \
             http://localhost:3000/api/dashboard/summary | jq -e '.empty == true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Concurrent local API smoke test
