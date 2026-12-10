@@ -15,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -22,6 +23,9 @@ class AuthFlowIT extends AbstractIntegrationTest {
 
     @Autowired
     RefreshTokenRepository refreshTokens;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private ResultActions refresh(String token) throws Exception {
         return mvc.perform(post("/api/auth/refresh")
@@ -51,6 +55,14 @@ class AuthFlowIT extends AbstractIntegrationTest {
         mvc.perform(get("/api/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void disablingAnAccountInvalidatesItsExistingAccessToken() throws Exception {
+        Account account = register();
+        call(account, get("/api/me"), null).andExpect(status().isOk());
+        jdbc.update("update users set enabled = false where id = ?", account.userId());
+        call(account, get("/api/me"), null).andExpect(status().isUnauthorized());
     }
 
     @Test

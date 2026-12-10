@@ -1,8 +1,6 @@
 package com.whitecat.os.auth;
 
 import com.whitecat.os.common.CurrentUser;
-import com.whitecat.os.identity.User;
-import com.whitecat.os.identity.UserRepository;
 import com.whitecat.os.organization.MembershipRepository;
 import com.whitecat.os.security.PrincipalResolver;
 import java.util.Optional;
@@ -17,19 +15,13 @@ import org.springframework.stereotype.Component;
 public class MembershipPrincipalResolver implements PrincipalResolver {
 
     private final MembershipRepository memberships;
-    private final UserRepository users;
 
-    public MembershipPrincipalResolver(MembershipRepository memberships, UserRepository users) {
+    public MembershipPrincipalResolver(MembershipRepository memberships) {
         this.memberships = memberships;
-        this.users = users;
     }
 
     @Override
     public Optional<CurrentUser> resolve(UUID userId, UUID organizationId) {
-        return memberships.findByUserIdAndOrganizationId(userId, organizationId)
-                .flatMap(membership -> users.findById(userId)
-                        .filter(User::isEnabled)
-                        .map(user -> new CurrentUser(user.getId(), organizationId, membership.getRole(),
-                                user.getEmail())));
+        return memberships.findEnabledPrincipal(userId, organizationId);
     }
 }

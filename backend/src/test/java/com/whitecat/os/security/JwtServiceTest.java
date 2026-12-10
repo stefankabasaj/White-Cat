@@ -4,7 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.whitecat.os.config.AppProperties;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -57,6 +62,32 @@ class JwtServiceTest {
         JwtService service = new JwtService(props(SECRET, Duration.ofSeconds(-5)));
 
         assertThat(service.parse(service.createAccessToken(UUID.randomUUID(), UUID.randomUUID()))).isEmpty();
+    }
+
+    @Test
+    void rejectsSignedTokensWithoutRequiredLifetimeClaims() {
+        JwtService service = new JwtService(props(SECRET, Duration.ofMinutes(15)));
+        var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        Instant now = Instant.now();
+        String noExpiration = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
+                .claim("org", UUID.randomUUID().toString()).issuedAt(Date.from(now))
+                .signWith(key, Jwts.SIG.HS256).compact();
+        String noIssuedAt = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
+                .claim("org", UUID.randomUUID().toString()).expiration(Date.from(now.plusSeconds(900)))
+                .signWith(key, Jwts.SIG.HS256).compact();
+        assertThat(service.parse(noExpiration)).isEmpty();
+        assertThat(service.parse(noIssuedAt)).isEmpty();
+    }
+
+    @Test
+    void rejectsTokensIssuedFarInTheFuture() {
+        JwtService service = new JwtService(props(SECRET, Duration.ofMinutes(15)));
+        var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        Instant future = Instant.now().plusSeconds(120);
+        String token = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
+                .claim("org", UUID.randomUUID().toString()).issuedAt(Date.from(future))
+                .expiration(Date.from(future.plusSeconds(900))).signWith(key, Jwts.SIG.HS256).compact();
+        assertThat(service.parse(token)).isEmpty();
     }
 
     @Test

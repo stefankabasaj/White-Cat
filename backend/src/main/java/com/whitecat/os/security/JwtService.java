@@ -3,6 +3,7 @@ package com.whitecat.os.security;
 import com.whitecat.os.config.AppProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +25,7 @@ public class JwtService {
 
     private final SecretKey key;
     private final AppProperties.Jwt config;
+    private final JwtParser parser;
 
     public JwtService(AppProperties properties) {
         AppProperties.Jwt jwt = properties.jwt();
@@ -35,6 +37,7 @@ public class JwtService {
         }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.config = jwt;
+        this.parser = Jwts.parser().verifyWith(key).requireIssuer(jwt.issuer()).build();
     }
 
     public String createAccessToken(UUID userId, UUID organizationId) {
@@ -55,14 +58,15 @@ public class JwtService {
 
     public Optional<ParsedToken> parse(String token) {
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(key)
-                    .requireIssuer(config.issuer())
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
+            var signed = parser.parseSignedClaims(token);
+            if (!"HS256".equals(signed.getHeader().getAlgorithm())) {
+                return Optional.empty();
+            }
+            Claims claims = signed.getPayload();
             String org = claims.get(ORG_CLAIM, String.class);
-            if (claims.getSubject() == null || org == null) {
+            if (claims.getSubject() == null || org == null || claims.getExpiration() == null
+                    || claims.getIssuedAt() == null || !claims.getExpiration().after(claims.getIssuedAt())
+                    || claims.getIssuedAt().toInstant().isAfter(Instant.now().plusSeconds(30))) {
                 return Optional.empty();
             }
             return Optional.of(new ParsedToken(UUID.fromString(claims.getSubject()), UUID.fromString(org)));

@@ -6,7 +6,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -60,7 +60,9 @@ jobs:
         with:
           node-version: 22
       - name: Report all dependency advisories
-        run: npm audit --json > audit-report.json || true
+        run: |
+          npm audit --json > audit-report.json || true
+          node -e 'const report = require("./audit-report.json"); if (report.error || !report.metadata) throw new Error("npm audit did not return an advisory report"); console.log(JSON.stringify({counts: report.metadata.vulnerabilities, packages: Object.entries(report.vulnerabilities || {}).map(([name, advisory]) => ({name, severity: advisory.severity, fixAvailable: advisory.fixAvailable}))}, null, 2))'
       - name: Fail on high or critical runtime advisories
         run: npm audit --omit=dev --audit-level=high
       - uses: actions/upload-artifact@v4
