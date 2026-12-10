@@ -3,9 +3,10 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./button";
+import { describeError } from "@/lib/api";
 
 /** Opens/closes a native <dialog> from React state. showModal() gives a focus trap, Esc and inert page. */
-function useDialog(open: boolean, onClose: () => void) {
+function useDialog(open: boolean, onClose: () => void, dismissible = true) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -16,10 +17,13 @@ function useDialog(open: boolean, onClose: () => void) {
   return {
     ref,
     props: {
-      onClose,
+      onCancel: (event: React.SyntheticEvent<HTMLDialogElement>) => {
+        event.preventDefault();
+        if (dismissible) onClose();
+      },
       onClick: (event: React.MouseEvent<HTMLDialogElement>) => {
         // a click on the backdrop targets the <dialog> element itself
-        if (event.target === ref.current) onClose();
+        if (dismissible && event.target === ref.current) onClose();
       },
     },
   };
@@ -78,15 +82,30 @@ export function ConfirmDialog({
   destructive?: boolean;
   onConfirm: () => Promise<void> | void;
 }) {
-  const { ref, props } = useDialog(open, onClose);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pending = useRef(false);
+
+  function dismiss() {
+    if (pending.current) return;
+    setError(null);
+    onClose();
+  }
+
+  const { ref, props } = useDialog(open, dismiss, !busy);
 
   async function confirm() {
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
+    setError(null);
     try {
       await onConfirm();
       onClose();
+    } catch (cause) {
+      setError(describeError(cause));
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
@@ -96,8 +115,9 @@ export function ConfirmDialog({
       <div className="p-5">
         <h2 className="text-sm font-semibold text-fg">{title}</h2>
         <p className="mt-1.5 text-[13px] text-fg-muted">{description}</p>
+        {error ? <p role="alert" className="mt-3 text-xs text-danger">{error}</p> : null}
         <div className="mt-5 flex justify-end gap-2">
-          <Button onClick={onClose} disabled={busy}>
+          <Button onClick={dismiss} disabled={busy}>
             Cancel
           </Button>
           <Button variant={destructive ? "danger" : "primary"} onClick={confirm} loading={busy}>

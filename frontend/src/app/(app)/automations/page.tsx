@@ -218,7 +218,7 @@ export default function AutomationsPage() {
         confirmLabel="Delete"
         destructive
         onConfirm={async () => {
-          if (deleting) await remove.mutateAsync(deleting.id).catch(() => undefined);
+          if (deleting) await remove.mutateAsync(deleting.id);
         }}
       />
     </>

@@ -177,7 +177,7 @@ function MemberList({ isAdmin }: { isAdmin: boolean }) {
         onConfirm={async () => {
           if (!removing) return;
           const leaving = removing.userId === me.user.id;
-          await remove.mutateAsync(removing.userId).catch(() => undefined);
+          await remove.mutateAsync(removing.userId);
           if (leaving) {
             // re-establish the session on another membership (or sign out if none is left)
             await refreshSession();

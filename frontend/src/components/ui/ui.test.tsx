@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "./button";
 import { DataTable, type Column } from "./data-table";
 import { EmptyState } from "./empty-state";
+import { ConfirmDialog } from "./dialog";
 import { Field, Input } from "./field";
 
 interface Row {
@@ -72,9 +73,58 @@ describe("form primitives", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid email address");
   });
 
+  it("associates hints and server errors with their controls", () => {
+    const { rerender } = render(<Field label="Name" required hint="Use your full name"><Input /></Field>);
+    const input = screen.getByRole("textbox");
+    expect(input).toHaveAccessibleDescription("Use your full name");
+    expect(input).toHaveAttribute("aria-required", "true");
+    rerender(<Field label="Name" error="Name is required"><Input /></Field>);
+    expect(screen.getByRole("textbox")).toHaveAccessibleDescription("Name is required");
+    expect(screen.getByRole("textbox")).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("disables the button and marks it busy while loading", () => {
     render(<Button loading>Save</Button>);
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+  });
+});
+
+describe("ConfirmDialog", () => {
+  it("keeps the dialog open after a failed operation and allows retry", async () => {
+    const onClose = vi.fn();
+    const onConfirm = vi.fn().mockRejectedValueOnce(new Error("Delete failed")).mockResolvedValueOnce(undefined);
+    const show = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    });
+    try {
+      render(<ConfirmDialog open onClose={onClose} title="Delete?" description="This cannot be undone" onConfirm={onConfirm} />);
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Delete failed");
+      expect(onClose).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    } finally {
+      show.mockRestore();
+    }
+  });
+
+  it("does not dismiss a pending confirmation on Escape", async () => {
+    const onClose = vi.fn();
+    let finish!: () => void;
+    const onConfirm = () => new Promise<void>((resolve) => { finish = resolve; });
+    const show = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    });
+    try {
+      render(<ConfirmDialog open onClose={onClose} title="Delete?" description="This cannot be undone" onConfirm={onConfirm} />);
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+      expect(onClose).not.toHaveBeenCalled();
+      finish();
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    } finally {
+      show.mockRestore();
+    }
   });
 });
