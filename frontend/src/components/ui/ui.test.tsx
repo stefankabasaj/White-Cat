@@ -124,8 +124,10 @@ describe("ConfirmDialog", () => {
   it("keeps the dialog open after a failed operation and allows retry", async () => {
     const onClose = vi.fn();
     const onConfirm = vi.fn().mockRejectedValueOnce(new Error("Delete failed")).mockResolvedValueOnce(undefined);
-    const show = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
-      this.setAttribute("open", "");
+    const previous = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
     });
     try {
       render(<ConfirmDialog open onClose={onClose} title="Delete?" description="This cannot be undone" onConfirm={onConfirm} />);
@@ -135,7 +137,8 @@ describe("ConfirmDialog", () => {
       await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
       await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     } finally {
-      show.mockRestore();
+      if (previous) Object.defineProperty(HTMLDialogElement.prototype, "showModal", previous);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     }
   });
 
@@ -143,8 +146,10 @@ describe("ConfirmDialog", () => {
     const onClose = vi.fn();
     let finish!: () => void;
     const onConfirm = () => new Promise<void>((resolve) => { finish = resolve; });
-    const show = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
-      this.setAttribute("open", "");
+    const previous = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
     });
     try {
       render(<ConfirmDialog open onClose={onClose} title="Delete?" description="This cannot be undone" onConfirm={onConfirm} />);
@@ -154,7 +159,8 @@ describe("ConfirmDialog", () => {
       finish();
       await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     } finally {
-      show.mockRestore();
+      if (previous) Object.defineProperty(HTMLDialogElement.prototype, "showModal", previous);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     }
   });
 });
