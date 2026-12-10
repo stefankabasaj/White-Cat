@@ -112,6 +112,6 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. The [Spring Boot 4 migration CI](https://github.com/stefankabasaj/White-Cat/actions/runs/48451810765) passed 128 Java tests, frontend checks and the Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. The [CI run at `edec8fa`](https://github.com/stefankabasaj/White-Cat/actions/runs/48565272142) passed 131 Java tests, 44 frontend tests, frontend build checks and Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
