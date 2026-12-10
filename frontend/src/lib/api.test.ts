@@ -32,6 +32,13 @@ describe("api client", () => {
     expect(buildUrl("/x")).toBe("/x");
   });
 
+  it("merges existing query parameters and preserves false values", () => {
+    expect(buildUrl("/api/companies?page=1&sort=name", { page: 2, active: false }))
+      .toBe("/api/companies?page=2&sort=name&active=false");
+    expect(buildUrl("/api/companies?sort=name", { q: "" }))
+      .toBe("/api/companies?sort=name");
+  });
+
   it("sends the bearer token and the CSRF header", async () => {
     setSession(session("tok-1"));
     fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
