@@ -94,6 +94,10 @@ npm test
 npm run build
 ```
 
+The CI backend job publishes JaCoCo coverage and Surefire/Failsafe test reports. Run `./mvnw -Pcoverage verify` from `backend/` to generate the HTML and XML reports locally under `target/site/jacoco/`.
+
+The [dependency security scan](https://github.com/stefankabasaj/White-Cat/actions/workflows/dependency-security.yml) checks Maven and npm dependencies. The [container release workflow](https://github.com/stefankabasaj/White-Cat/actions/workflows/container-release.yml) publishes commit-tagged images only after CI and the dependency scan pass. The frontend image uses `http://backend:8080` as its internal API target. No hosting environment is provisioned by this workflow.
+
 ## Configuration
 
 See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. AI features require `ANTHROPIC_API_KEY`.
