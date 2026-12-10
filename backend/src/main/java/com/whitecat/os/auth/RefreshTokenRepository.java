@@ -12,6 +12,16 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    @Query("select t.userId from RefreshToken t where t.tokenHash = :hash")
+    Optional<UUID> findUserIdByTokenHash(@Param("hash") String tokenHash);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update RefreshToken t set t.revokedAt = :now
+            where t.userId = :userId and t.familyId = :familyId and t.revokedAt is null
+            """)
+    int revokeFamily(@Param("userId") UUID userId, @Param("familyId") UUID familyId, @Param("now") Instant now);
+
     /**
      * Atomically revokes a token only if it is still active. Of two concurrent refreshes with the same
      * token exactly one gets 1 here; the other gets 0 and must not start a session.

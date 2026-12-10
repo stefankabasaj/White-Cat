@@ -12,6 +12,9 @@ import com.whitecat.os.security.Tokens;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -119,6 +122,58 @@ class AuthFlowIT extends AbstractIntegrationTest {
                 .andExpect(status().isNoContent());
 
         refresh(account.refreshToken()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutOfAnOlderCookieRevokesItsSuccessorButNotAnotherDevice() throws Exception {
+        Account account = register();
+        Account other = toAccount(login(account.email(), PASSWORD).andExpect(status().isOk()).andReturn(),
+                account.email(), PASSWORD);
+        String successor = refresh(account.refreshToken()).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("wc_refresh").getValue();
+
+        mvc.perform(post("/api/auth/logout").cookie(new Cookie("wc_refresh", account.refreshToken()))
+                        .header("X-Requested-With", "test")).andExpect(status().isNoContent());
+
+        // Inspect the revoked successor without replaying it (which triggers account-wide reuse detection).
+        assertThat(refreshTokens.findByTokenHash(Tokens.sha256Hex(successor)).orElseThrow().isRevoked()).isTrue();
+        refresh(other.refreshToken()).andExpect(status().isOk());
+    }
+
+    @Test
+    void concurrentRefreshAndLogoutCannotLeaveAnActiveSuccessor() throws Exception {
+        Account account = register();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var rotation = workers.submit(() -> {
+                start.await();
+                return refresh(account.refreshToken()).andReturn();
+            });
+            var logout = workers.submit(() -> {
+                start.await();
+                return mvc.perform(post("/api/auth/logout").cookie(new Cookie("wc_refresh", account.refreshToken()))
+                        .header("X-Requested-With", "test")).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            var result = rotation.get(20, TimeUnit.SECONDS).getResponse();
+            assertThat(logout.get(20, TimeUnit.SECONDS)).isEqualTo(204);
+            assertThat(result.getStatus()).isIn(200, 401);
+            assertThat(jdbc.queryForObject("""
+                    select count(*) from refresh_tokens
+                    where user_id = ? and revoked_at is null
+                    """, Long.class, account.userId())).isZero();
+        }
+    }
+
+    @Test
+    void expiredTokenReplayDoesNotRevokeAnIndependentSession() throws Exception {
+        Account account = register();
+        Account other = toAccount(login(account.email(), PASSWORD).andExpect(status().isOk()).andReturn(),
+                account.email(), PASSWORD);
+        jdbc.update("update refresh_tokens set expires_at = now() - interval '1 day', revoked_at = now() where token_hash = ?",
+                Tokens.sha256Hex(account.refreshToken()));
+        refresh(account.refreshToken()).andExpect(status().isUnauthorized());
+        refresh(other.refreshToken()).andExpect(status().isOk());
     }
 
     @Test
