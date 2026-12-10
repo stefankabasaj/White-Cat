@@ -19,7 +19,7 @@ White Cat OS brings CRM, project delivery and invoicing into one workspace for a
 
 ## Technology
 
-Java 21, Spring Boot 3.5, PostgreSQL 16, Flyway, Spring Security, Next.js 16, TypeScript, Tailwind CSS 4 and TanStack Query. Redis is optional for distributed login throttling.
+Java 21, Spring Boot 4.1, PostgreSQL 16, Flyway, Spring Security, Next.js 16, TypeScript, Tailwind CSS 4 and TanStack Query. Redis is optional for distributed login throttling.
 
 ## Engineering decisions
 
@@ -112,6 +112,6 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. Earlier CI runs passed compilation, integration tests, frontend checks and Docker builds. Check the current CI run before using the latest revision. A Chromium smoke test against the real API passed in CI at `e478be5`; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. The [Spring Boot 4 migration CI](https://github.com/stefankabasaj/White-Cat/actions/runs/48451810765) passed 128 Java tests, frontend checks and the Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
