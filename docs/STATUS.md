@@ -4,19 +4,19 @@ White Cat OS is a development-stage business management application. Passing aut
 
 ## Verification
 
-The [full CI run at `32acb1a`](https://github.com/stefankabasaj/White-Cat/actions/runs/48440250318) also passed on both branches. The [full CI run at `e478be5`](https://github.com/stefankabasaj/White-Cat/actions/runs/48439632896) passed on both branches. The checks covered:
+The [CI run at `edec8fa`](https://github.com/stefankabasaj/White-Cat/actions/runs/48565272142) passed after the AI context and API boundary changes. The checks covered:
 
 | Area | Evidence |
 |---|---|
-| Backend | Maven unit and integration tests against PostgreSQL 16; Flyway migrations and Hibernate validation. |
-| Frontend | Type checking, lint, 37 tests and production build. |
+| Backend | 44 unit tests and 87 integration tests, with PostgreSQL 16, Flyway migrations and Hibernate validation. |
+| Frontend | Type checking, lint, 44 tests and production build. |
 | Docker | Container build, startup, registration and dashboard API smoke checks. |
 | Browser | Chromium registration, company lifecycle, session restore, mobile navigation and sign-in/out against the Compose API. |
-| Load smoke | 60 authenticated reads using four workers; not a capacity benchmark. |
-| Dependencies | npm runtime audit reported zero advisories; the full audit reported one critical and one low development dependency advisory. |
+| Load smoke | 60 successful authenticated reads, four workers, median 25.8 ms and P95 50.2 ms. Small synthetic CI workload, not a capacity benchmark. |
+| Dependencies | The runtime dependency audit job passed. The earlier OSV migration scan reported no issues; see SECURITY.md for its revision. |
 | AI provider | Controlled inputs exercise parsing and application flows; live provider behavior is not verified. |
 
-These results apply to the named revision only. See [current workflow runs](https://github.com/stefankabasaj/White-Cat/actions) for subsequent changes. Broader browser coverage and visual regression remain outstanding. OSV dependency scanning and JaCoCo coverage reporting have been added; check the current workflows for their results.
+These results apply to the named revision only. See [current workflow runs](https://github.com/stefankabasaj/White-Cat/actions) for subsequent changes. Broader browser coverage and visual regression remain outstanding. The backend job publishes JaCoCo and test reports; OSV runs on dependency changes and on a weekly schedule.
 
 ## Implemented scope
 
@@ -31,7 +31,7 @@ These results apply to the named revision only. See [current workflow runs](http
 
 ## Security and consistency
 
-Tenant-specific queries and composite foreign keys are the primary organization isolation controls. They do not replace database row-level security. Role and membership checks occur on authenticated requests. Password reset redemption rechecks the issuer's permissions and the target's current memberships. Membership operations use an organization lock; invitation consumption is conditional on a pending, unexpired token. Invoice mutations acquire a row lock before checking status. The frontend rejects stale successful cross-workspace responses and avoids retrying requests into a different workspace and clears caches when the active account or organization changes.
+Tenant-specific queries and composite foreign keys are the primary organization isolation controls. They do not replace database row-level security. Role and membership checks occur on authenticated requests. Password reset redemption rechecks the issuer's permissions and the target's current memberships. Membership operations use an organization lock; invitation consumption is conditional on a pending, unexpired token. Invoice mutations acquire a row lock before checking status. The frontend rejects responses from a previous workspace, avoids retries after workspace changes and clears cached queries when the active account or organization changes. API requests and cookie refresh reject redirects.
 
 Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Passwords use BCrypt; credential limits are measured in UTF-8 bytes. Redis is available for shared login throttling. AI suggestions are not executed without approval.
 
@@ -39,7 +39,7 @@ Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Pass
 
 - Invitation and password reset links are shared manually. Self-service password recovery and email delivery are not implemented.
 - Credential versions invalidate access and refresh tokens after a password change or reset commits. Access tokens issued before V10 must refresh or sign in again. The full CI at `4691c7e` passed after updating the tenant-isolation test for credential versioning. Concurrent session operations still warrant testing. Password-reset issuance and redemption are serialized with membership changes in the issuing organization, not across all organizations.
-- A login throttle is not a comprehensive rate limiter. AI request allowances now use an atomic PostgreSQL counter per organization and UTC month. Failed or interrupted provider calls consume a reservation; this is a request count, not a billing or token-cost cap. V11 must be verified in CI. Requests already in progress can complete after a membership or role change.
+- A login throttle is not a comprehensive rate limiter. AI request allowances now use an atomic PostgreSQL counter per organization and UTC month. Failed or interrupted provider calls consume a reservation; this is a request count, not a billing or token-cost cap. V11 is covered by the PostgreSQL integration suite in the CI run above. Requests already in progress can complete after a membership or role change.
 - The AI workspace sends selected organization data and user prompts to the configured provider. History is shared within the organization. Verify provider configuration, privacy terms and retention before production use.
 - Dates and summary periods use UTC on the server. The organization has one display currency; changing it does not convert previously recorded values. There is no multi-currency accounting.
 - Invoice numbers are allocated from the highest existing number under an organization lock; this is not a regulatory invoicing sequence.
