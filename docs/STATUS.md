@@ -16,7 +16,7 @@ The [full CI run at `32acb1a`](https://github.com/stefankabasaj/White-Cat/action
 | Dependencies | npm runtime audit reported zero advisories; the full audit reported one critical and one low development dependency advisory. |
 | AI provider | Controlled inputs exercise parsing and application flows; live provider behavior is not verified. |
 
-These results apply to the named revision only. See [current workflow runs](https://github.com/stefankabasaj/White-Cat/actions) for subsequent changes. Broader browser coverage, visual regression and Java dependency scanning remain outstanding.
+These results apply to the named revision only. See [current workflow runs](https://github.com/stefankabasaj/White-Cat/actions) for subsequent changes. Broader browser coverage and visual regression remain outstanding. OSV dependency scanning and JaCoCo coverage reporting have been added; check the current workflows for their results.
 
 ## Implemented scope
 
@@ -44,7 +44,7 @@ Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Pass
 - Dates and summary periods use UTC on the server. The organization has one display currency; changing it does not convert previously recorded values. There is no multi-currency accounting.
 - Invoice numbers are allocated from the highest existing number under an organization lock; this is not a regulatory invoicing sequence.
 - Automation rules support one trigger and action. Each rule/invoice pair is claimed once, with a batch limit of 50 invoices per rule. Rule and invoice eligibility is rechecked under row locks before each task is created. Further concurrency and capacity testing is still needed.
-- CSP allows inline scripts for framework compatibility. Nonce-based CSP, MFA, database row-level security, Java dependency auditing, representative load testing, verified backups and operational monitoring remain outstanding. CI includes an npm advisory gate and a bounded local load smoke test; results must be checked for each revision.
+- CSP allows inline scripts for framework compatibility. Nonce-based CSP, MFA, database row-level security, remediation of dependency advisories, representative load testing, verified backups and operational monitoring remain outstanding. CI includes an npm advisory gate and a bounded local load smoke test. A separate OSV scan reported advisories in the initial baseline; dependency patches have been applied, but a clean rescan is not yet established. Container releases require successful tests and a passing OSV scan.
 
 ## Planned work
 
