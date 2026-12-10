@@ -17,7 +17,7 @@ public class AiContextService {
     private static final String PROJECTS_SQL = """
             select id, name, status from projects
             where organization_id = :org and status in ('ACTIVE', 'PLANNED', 'ON_HOLD')
-            order by updated_at desc limit 20
+            order by updated_at desc, id limit 20
             """;
 
     private static final String OVERDUE_INVOICES_SQL = """
@@ -27,7 +27,7 @@ public class AiContextService {
             from invoices i
             left join companies c on c.organization_id = i.organization_id and c.id = i.company_id
             where i.organization_id = :org and i.status = 'SENT' and i.due_date < current_date
-            order by i.due_date limit 10
+            order by i.due_date, i.id limit 10
             """;
 
     private static final String OVERDUE_TASKS_SQL = """
@@ -35,7 +35,7 @@ public class AiContextService {
             from tasks t
             join projects p on p.organization_id = t.organization_id and p.id = t.project_id
             where t.organization_id = :org and t.status <> 'DONE' and t.due_date < current_date
-            order by t.due_date limit 10
+            order by t.due_date, t.id limit 10
             """;
 
     private static final String DEALS_SQL = """
@@ -44,6 +44,8 @@ public class AiContextService {
             join pipeline_stages s on s.organization_id = d.organization_id and s.id = d.stage_id
             where d.organization_id = :org and s.kind = 'OPEN'
             """;
+
+    private record OpenDeals(long count, BigDecimal total) {}
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -66,13 +68,12 @@ public class AiContextService {
                 AiContextFormatter.clean(rs.getString("title"), 100) + " | "
                         + AiContextFormatter.clean(rs.getString("project"), 80) + " | "
                         + rs.getObject("due_date", LocalDate.class));
-        long[] deals = new long[1];
-        BigDecimal[] value = {BigDecimal.ZERO};
-        jdbc.query(DEALS_SQL, params, rs -> {
-            deals[0] = rs.getLong("deals");
-            value[0] = rs.getBigDecimal("value");
-        });
-        return AiContextFormatter.render(LocalDate.now(), currency, projects, invoices, tasks, deals[0],
-                value[0].setScale(2, RoundingMode.HALF_UP).toPlainString());
+        OpenDeals deals = jdbc.queryForObject(DEALS_SQL, params, (rs, row) ->
+                new OpenDeals(rs.getLong("deals"), rs.getBigDecimal("value")));
+        if (deals == null) {
+            throw new IllegalStateException("Open deal aggregate returned no row");
+        }
+        return AiContextFormatter.render(LocalDate.now(), currency, projects, invoices, tasks, deals.count(),
+                deals.total().setScale(2, RoundingMode.HALF_UP).toPlainString());
     }
 }

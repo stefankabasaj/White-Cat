@@ -47,6 +47,7 @@ describe("api client", () => {
     const headers = init.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer tok-1");
     expect(headers["X-Requested-With"]).toBeTruthy();
+    expect(init.redirect).toBe("error");
   });
 
   it.each(["https://example.test/api/thing", "//example.test/api/thing", "/api/../outside", "/api/thing#fragment"])(
@@ -90,6 +91,7 @@ describe("api client", () => {
     const result = await request<{ data: number }>("/api/thing");
     expect(result.data).toBe(1);
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/auth/refresh");
+    expect(fetchMock.mock.calls[1]?.[1]?.redirect).toBe("error");
     const retryHeaders = (fetchMock.mock.calls[2]?.[1] as RequestInit).headers as Record<string, string>;
     expect(retryHeaders.Authorization).toBe("Bearer new");
   });
