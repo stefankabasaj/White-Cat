@@ -15,7 +15,10 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
-  jackson:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
     default-property-inclusion: always
     serialization:
       write-dates-as-timestamps: false
