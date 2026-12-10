@@ -27,7 +27,19 @@ jobs:
           cache: maven
       # Hosted runners include Maven; avoid an extra distribution download.
       - run: mvn --version
-      - run: mvn -B verify
+      - run: mvn -B -Pcoverage verify
+      - name: Verify coverage report exists
+        run: test -s target/site/jacoco/jacoco.xml
+      - name: Upload backend test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/site/jacoco/
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
+          retention-days: 14
 
   frontend:
     runs-on: ubuntu-latest
