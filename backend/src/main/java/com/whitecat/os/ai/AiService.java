@@ -37,11 +37,11 @@ public class AiService {
     private final TaskService tasks;
     private final AuditService audit;
     private final TransactionTemplate tx;
-    private final AiRequestQuota quota = new AiRequestQuota();
+    private final AiRequestQuota quota;
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
-                     AuditService audit, TransactionTemplate tx) {
+                     AuditService audit, TransactionTemplate tx, AiRequestQuota quota) {
         this.llm = llm;
         this.properties = properties;
         this.store = store;
@@ -51,11 +51,12 @@ public class AiService {
         this.tasks = tasks;
         this.audit = audit;
         this.tx = tx;
+        this.quota = quota;
     }
 
     public AiStatus status(UUID organizationId) {
         return new AiStatus(llm.configured(), llm.configured() ? llm.model() : null,
-                properties.monthlyRequestLimit(), store.usedThisMonth(organizationId));
+                properties.monthlyRequestLimit(), quota.usedThisMonth(organizationId));
     }
 
     public PageResponse<AiRequestView> list(UUID organizationId, int page, int size) {
@@ -72,29 +73,27 @@ public class AiService {
             throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
-        quota.reserve(orgId, properties.monthlyRequestLimit(), () -> store.usedThisMonth(orgId));
-        try {
-            String data = context.build(orgId, organizations.get(orgId).getCurrency());
-            String user = data + "\n\nRequest:\n" + prompt;
+        String data = context.build(orgId, organizations.get(orgId).getCurrency());
+        String user = data + "\n\nRequest:\n" + prompt;
 
-            LlmResult result;
-            try {
-                result = llm.complete(AiContextFormatter.SYSTEM_PROMPT, user);
-            } catch (ApiException e) {
-                store.saveFailed(actor, prompt, llm.model(), e.getMessage());
-                throw e;
-            } catch (RuntimeException e) {
-                log.warn("AI request failed unexpectedly: {}", e.getClass().getSimpleName());
-                store.saveFailed(actor, prompt, llm.model(), "The AI request failed");
-                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
-                        "The AI request failed");
-            }
-            List<AiProposal> proposals = AiProposals.sanitize(result.actions(), id -> projects.existsByIdAndOrganizationId(id, orgId),
-                    LocalDate.now());
-            return store.saveCompleted(actor, prompt, llm.model(), result, proposals);
-        } finally {
-            quota.release(orgId);
+        // Commit the allowance before contacting the provider. A failed or interrupted call
+        // still consumes one request because its upstream cost may be unknown.
+        quota.reserve(orgId, properties.monthlyRequestLimit());
+        LlmResult result;
+        try {
+            result = llm.complete(AiContextFormatter.SYSTEM_PROMPT, user);
+        } catch (ApiException e) {
+            store.saveFailed(actor, prompt, llm.model(), e.getMessage());
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("AI request failed unexpectedly: {}", e.getClass().getSimpleName());
+            store.saveFailed(actor, prompt, llm.model(), "The AI request failed");
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
+                    "The AI request failed");
         }
+        List<AiProposal> proposals = AiProposals.sanitize(result.actions(),
+                id -> projects.existsByIdAndOrganizationId(id, orgId), LocalDate.now());
+        return store.saveCompleted(actor, prompt, llm.model(), result, proposals);
     }
 
     public AiActionView approve(CurrentUser actor, UUID actionId) {

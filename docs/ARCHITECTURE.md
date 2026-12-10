@@ -32,7 +32,7 @@ flowchart LR
     AI --> Provider["Configured LLM provider"]
 ```
 
-The modules above are packages in one backend process, not independent services. PostgreSQL is the system of record; Redis is optional for distributed login throttling. The provider receives selected organization context only when an AI request is made.
+The modules above are packages in one backend process, not independent services. PostgreSQL is the system of record; Redis is optional for distributed login throttling. The provider receives selected organization context only when an AI request is made. A committed PostgreSQL reservation enforces the monthly request allowance across API instances before the provider call.
 
 ## Tenant boundary and AI approval
 

@@ -1,31 +1,54 @@
 package com.whitecat.os.ai;
 
 import com.whitecat.os.common.ApiException;
+import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.LongSupplier;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-/** Tracks in-flight requests in this API instance, alongside persisted usage. */
-final class AiRequestQuota {
+/** Counts admitted AI requests in PostgreSQL, shared by all API instances. */
+@Service
+public class AiRequestQuota {
 
-    private final ConcurrentHashMap<UUID, Integer> active = new ConcurrentHashMap<>();
+    private static final String MONTH = "date_trunc('month', current_timestamp at time zone 'UTC')::date";
 
-    void reserve(UUID organizationId, int limit, LongSupplier used) {
-        active.compute(organizationId, (id, count) -> {
-            int running = count == null ? 0 : count;
-            if (used.getAsLong() + running >= limit) {
-                throw ApiException.tooManyRequests("This organization has used its "
-                        + limit + " AI requests for this month");
-            }
-            return running + 1;
-        });
+    private final NamedParameterJdbcTemplate jdbc;
+
+    public AiRequestQuota(NamedParameterJdbcTemplate jdbc) {
+        this.jdbc = jdbc;
     }
 
-    void release(UUID organizationId) {
-        active.computeIfPresent(organizationId, (id, count) -> count == 1 ? null : count - 1);
+    /** A committed reservation is never refunded, even if the provider call fails. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void reserve(UUID organizationId, int limit) {
+        if (limit <= 0) {
+            throw exhausted(limit);
+        }
+        int admitted = jdbc.update("""
+                insert into ai_monthly_usage (organization_id, month_start, requests)
+                values (:org, %s, 1)
+                on conflict (organization_id, month_start) do update
+                    set requests = ai_monthly_usage.requests + 1
+                    where ai_monthly_usage.requests < :limit
+                """.formatted(MONTH), Map.of("org", organizationId, "limit", limit));
+        if (admitted != 1) {
+            throw exhausted(limit);
+        }
     }
 
-    int activeOrganizations() {
-        return active.size();
+    @Transactional(readOnly = true)
+    public long usedThisMonth(UUID organizationId) {
+        Long count = jdbc.queryForObject("""
+                select coalesce((select requests from ai_monthly_usage
+                    where organization_id = :org and month_start = %s), 0)
+                """.formatted(MONTH), Map.of("org", organizationId), Long.class);
+        return count == null ? 0 : count;
+    }
+
+    private static ApiException exhausted(int limit) {
+        return ApiException.tooManyRequests("This organization has used its "
+                + limit + " AI requests for this month");
     }
 }

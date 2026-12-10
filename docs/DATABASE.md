@@ -1,6 +1,6 @@
 # Database model
 
-The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V10. They omit most non-key fields and secondary user references for readability.
+The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V11. They omit most non-key fields and secondary user references for readability.
 
 ## Identity and organization
 
@@ -72,6 +72,7 @@ Business relationships use composite foreign keys such as `(organization_id, pro
 
 ```mermaid
 erDiagram
+    ORGANIZATIONS ||--o{ AI_MONTHLY_USAGE : meters
     ORGANIZATIONS ||--o{ AI_REQUESTS : owns
     ORGANIZATIONS ||--o{ AI_ACTIONS : owns
     AI_REQUESTS ||--o{ AI_ACTIONS : proposes
@@ -82,6 +83,6 @@ erDiagram
     TASKS o|--o{ AUTOMATION_RUNS : records
 ```
 
-Automation claims are unique per rule and subject. The subject ID is a logical reference, not a foreign key to invoices. The schema and service code govern which actions may be approved and applied.
+V11 seeds monthly counters from recorded requests. Each accepted provider call consumes one reservation in the UTC month of admission, including failures. Automation claims are unique per rule and subject. The subject ID is a logical reference, not a foreign key to invoices. The schema and service code govern which actions may be approved and applied.
 
 See the [Flyway migrations](../backend/src/main/resources/db/migration/) for exact definitions, including deletion semantics, indexes, checks and fields omitted here. See [architecture](ARCHITECTURE.md) for the request flow.

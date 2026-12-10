@@ -25,7 +25,7 @@ Java 21, Spring Boot 4.1, PostgreSQL 16, Flyway, Spring Security, Next.js 16, Ty
 
 - **Tenant isolation:** requests resolve the organization from the authenticated principal. Tenant-scoped queries constrain access; composite foreign keys constrain tenant-owned relationships. Database row-level security is not implemented.
 - **Authentication:** short-lived access tokens, hashed rotating refresh tokens in HttpOnly cookies, database-backed membership checks, credential-version revocation after password changes and optional Redis login throttling.
-- **AI with approval:** an LLM provider interface separates model integration from application logic. Proposed tasks require user approval before creation.
+- **AI with approval:** an LLM provider interface separates model integration from application logic. Proposed tasks require user approval before creation. PostgreSQL tracks monthly request admissions across API instances.
 - **Consistency:** invoice, task and deal mutations use row locks; automation claims and eligibility checks prevent duplicate follow-up tasks for a rule and invoice.
 - **Deployment:** a modular monolith keeps domain boundaries explicit without introducing distributed transaction overhead.
 

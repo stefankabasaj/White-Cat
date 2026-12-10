@@ -11,8 +11,6 @@ import com.whitecat.os.identity.UserRepository;
 import com.whitecat.os.project.Project;
 import com.whitecat.os.project.ProjectRepository;
 import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -46,15 +44,6 @@ public class AiStore {
         this.audit = audit;
     }
 
-    static Instant monthStart() {
-        return YearMonth.now(ZoneOffset.UTC).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-    }
-
-    @Transactional(readOnly = true)
-    public long usedThisMonth(UUID organizationId) {
-        return requests.countByOrganizationIdAndCreatedAtGreaterThanEqual(organizationId, monthStart());
-    }
-
     @Transactional
     public void saveFailed(CurrentUser actor, String prompt, String model, String error) {
         requests.save(new AiRequest(actor.organizationId(), actor.userId(), prompt, null, AiRequestStatus.FAILED,
@@ -82,7 +71,7 @@ public class AiStore {
     @Transactional(readOnly = true)
     public PageResponse<AiRequestView> list(UUID organizationId, int page, int size) {
         var result = requests.findByOrganizationId(organizationId,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "createdAt")));
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         return PageResponse.of(result).mapItems(toViews(organizationId, result.getContent()));
     }
 
