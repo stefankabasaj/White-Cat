@@ -12,6 +12,50 @@ A single deployment keeps transactions and operations manageable while package b
 | `organization.SeatLimitProvider` | `billing.SubscriptionService` | Enforce organization seat limits. |
 | `OrganizationCreated` | `crm.PipelineBootstrap`, `billing.SubscriptionService` | Initialize the pipeline and subscription in the organization creation transaction. |
 
+## Runtime overview
+
+```mermaid
+flowchart LR
+    User["Workspace member"] --> Web["Next.js UI"]
+    Web -->|"/api/* proxy"| API["Spring Boot API"]
+    API --> Auth["Identity · auth · organization"]
+    API --> CRM["CRM · projects · finance"]
+    API --> AI["AI workspace"]
+    API --> Jobs["Automations"]
+    Auth --> DB[("PostgreSQL · tenant-scoped data")]
+    CRM --> DB
+    AI --> DB
+    Jobs --> DB
+    Auth --> Cache[("Redis · optional shared throttle")]
+    AI --> Provider["Configured LLM provider"]
+```
+
+The modules above are packages in one backend process, not independent services. PostgreSQL is the system of record; Redis is optional for distributed login throttling. The provider receives selected organization context only when an AI request is made.
+
+## Tenant boundary and AI approval
+
+```mermaid
+sequenceDiagram
+    participant U as Workspace member
+    participant W as Next.js
+    participant A as Spring Boot
+    participant D as PostgreSQL
+    participant L as LLM provider
+    U->>W: Ask for help
+    W->>A: Authenticated request
+    A->>D: Resolve current membership and scoped context
+    A->>L: Send selected context and question
+    L-->>A: Reply or proposed task
+    A->>D: Persist suggestion
+    A-->>W: Return suggestion
+    U->>W: Approve suggestion
+    W->>A: Approval request
+    A->>D: Check scope and apply approved action
+    A-->>W: Return result
+```
+
+This is the proposed-task path; ordinary AI responses do not require approval. The approval step is a business control, not a substitute for authorization or provider privacy review.
+
 ## Tenant isolation
 
 Tenant records are scoped by `organization_id`. Composite foreign keys constrain relationships between tenant-owned records. Services derive the organization from the authenticated principal, not client-supplied identifiers. PostgreSQL row-level security is not implemented.
