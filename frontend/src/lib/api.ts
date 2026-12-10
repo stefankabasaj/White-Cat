@@ -111,6 +111,12 @@ export function buildUrl(path: string, query?: Query): string {
 }
 
 function send(path: string, options: RequestOptions, auth: boolean): Promise<Response> {
+  // Only local API paths may receive session credentials.
+  const url = new URL(path, "https://whitecat.invalid");
+  if (!path.startsWith("/api/") || path.includes("\\") || url.origin !== "https://whitecat.invalid"
+      || !url.pathname.startsWith("/api/") || url.hash) {
+    throw new ApiError(400, "INVALID_API_PATH", "Invalid API path");
+  }
   const headers: Record<string, string> = { Accept: "application/json", ...CSRF_HEADER };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -153,22 +159,31 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     }
   };
 
+  const sentToken = accessToken;
   let response = await send(path, options, auth);
   if (response.status === 401 && auth) {
     ensureScope();
-    const refreshed = await refreshSession();
-    if (refreshed) {
-      ensureScope();
-      if (originalScope !== scopeOf(refreshed)) {
-        throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
-      }
+    // A slower 401 can arrive after another request has already refreshed the token.
+    if (accessToken && accessToken !== sentToken) {
       response = await send(path, options, auth);
+    } else {
+      const refreshed = await refreshSession();
+      if (refreshed) {
+        ensureScope();
+        if (originalScope !== scopeOf(refreshed)) {
+          throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+        }
+        response = await send(path, options, auth);
+      }
     }
   }
   // Do not surface error details from a workspace that is no longer active.
   if (!response.ok) {
     const error = await toApiError(response);
-    if (response.status !== 401 || sessionScope !== null) ensureScope();
+    if (auth && originalRevision !== scopeRevision && response.status === 401 && sessionScope === null) {
+      throw new ApiError(401, "UNAUTHENTICATED", "Your session has expired. Sign in again.");
+    }
+    ensureScope();
     throw error;
   }
   ensureScope();

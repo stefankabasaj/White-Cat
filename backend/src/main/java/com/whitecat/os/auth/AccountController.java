@@ -39,7 +39,7 @@ public class AccountController {
         return authService.updateProfile(user, request.fullName());
     }
 
-    /** Signs out every other device and returns a fresh session for this one. */
+    /** Revokes existing refresh tokens and returns a new session. Issued access tokens expire normally. */
     @PostMapping("/password")
     public ResponseEntity<AuthResponse> changePassword(@AuthenticationPrincipal CurrentUser user,
                                                        @Valid @RequestBody ChangePasswordRequest request) {

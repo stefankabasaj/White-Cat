@@ -1,4 +1,14 @@
 .env
+.env.*
+!.env.example
+*.dump
+*.dump.gz
+*.sql.gz
+*.backup
+test-results/
+playwright-report/
+coverage/
+__pycache__/
 node_modules/
 .next/
 target/

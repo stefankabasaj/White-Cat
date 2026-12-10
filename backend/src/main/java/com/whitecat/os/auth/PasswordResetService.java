@@ -41,7 +41,8 @@ public class PasswordResetService {
     private final AppProperties properties;
 
     public PasswordResetService(NamedParameterJdbcTemplate jdbc, UserRepository users,
-                                MembershipRepository memberships, OrganizationRepository organizations, RefreshTokenRepository refreshTokens,
+                                MembershipRepository memberships, OrganizationRepository organizations,
+                                RefreshTokenRepository refreshTokens,
                                 PasswordEncoder passwordEncoder, LoginThrottle throttle, AuditService audit,
                                 AppProperties properties) {
         this.jdbc = jdbc;

@@ -42,6 +42,30 @@ describe("api client", () => {
     expect(headers["X-Requested-With"]).toBeTruthy();
   });
 
+  it.each(["https://example.test/api/thing", "//example.test/api/thing", "/api/../outside", "/api/thing#fragment"])(
+    "does not send credentials to invalid paths: %s", async (path) => {
+      setSession(session("private"));
+      await expect(request(path)).rejects.toMatchObject({ code: "INVALID_API_PATH" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reuses the current token when a delayed 401 arrives after refresh", async () => {
+    setSession(session("old"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const delayed = request("/api/slow");
+    fetchMock.mockResolvedValueOnce(json(401, {}))
+      .mockResolvedValueOnce(json(200, session("new")))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    await request("/api/fast");
+    fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
+    finish(json(401, {}));
+    await expect(delayed).resolves.toEqual({ ok: true });
+    expect(fetchMock.mock.calls.filter(([path]) => path === "/api/auth/refresh")).toHaveLength(1);
+    expect(fetchMock.mock.calls[4]?.[1]?.headers.Authorization).toBe("Bearer new");
+  });
+
   it("does not send a token to public endpoints", async () => {
     setSession(session("tok-1"));
     fetchMock.mockResolvedValueOnce(json(200, {}));

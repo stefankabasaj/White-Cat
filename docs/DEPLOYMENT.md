@@ -8,7 +8,7 @@ White Cat OS is not yet approved for production customer data. Deploy a staging 
 - Investigate all reported advisories, including build-time dependencies; run a Java dependency vulnerability scan separately.
 - Use a dedicated staging database, synthetic records and an isolated network. Do not use production data or enable a live AI provider until its privacy terms and costs are reviewed.
 - Keep PostgreSQL, Redis and Spring Boot off the public network. Compose binds the frontend to loopback by default; use a TLS reverse proxy on the host.
-- Generate a unique random JWT secret (for example, `openssl rand -base64 48`) and database password. Never commit the populated environment file.
+- Generate a unique random JWT secret (for example, `openssl rand -base64 48`) and database password. Never commit the populated environment file or database backups. The ignore rules cover common local secret and dump filenames, but do not protect files already tracked by Git.
 - Set `SPRING_PROFILES_ACTIVE=prod`, `COOKIE_SECURE=true`, `THROTTLE_MODE=redis`, `REDIS_HEALTH_ENABLED=true`, `OPENAPI_ENABLED=false`. Set both frontend URL and CORS origin to the actual HTTPS origin, without a trailing slash. Startup rejects insecure production settings.
 - Confirm that the trusted reverse proxy controls forwarded headers and that the API is not directly reachable.
 - Limit signup, login and request body rates at the reverse proxy. Configure logs, alerts, database resource limits, and an incident response procedure.

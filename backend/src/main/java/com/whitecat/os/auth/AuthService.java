@@ -223,7 +223,7 @@ public class AuthService {
         }
         PasswordPolicy.requireAcceptable(newPassword);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
-        // Revoke other sessions and issue a new one for this device.
+        // Revoke existing refresh tokens before issuing a new session. Access tokens retain their expiry.
         refreshTokens.revokeAllForUser(user.getId(), Instant.now());
         return startSession(user, actor.organizationId());
     }
