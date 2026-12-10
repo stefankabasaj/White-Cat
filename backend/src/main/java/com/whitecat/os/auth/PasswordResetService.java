@@ -9,6 +9,7 @@ import com.whitecat.os.identity.User;
 import com.whitecat.os.identity.UserRepository;
 import com.whitecat.os.organization.Membership;
 import com.whitecat.os.organization.MembershipRepository;
+import com.whitecat.os.organization.OrganizationRepository;
 import com.whitecat.os.security.Tokens;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +33,7 @@ public class PasswordResetService {
     private final NamedParameterJdbcTemplate jdbc;
     private final UserRepository users;
     private final MembershipRepository memberships;
+    private final OrganizationRepository organizations;
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
@@ -39,12 +41,13 @@ public class PasswordResetService {
     private final AppProperties properties;
 
     public PasswordResetService(NamedParameterJdbcTemplate jdbc, UserRepository users,
-                                MembershipRepository memberships, RefreshTokenRepository refreshTokens,
+                                MembershipRepository memberships, OrganizationRepository organizations, RefreshTokenRepository refreshTokens,
                                 PasswordEncoder passwordEncoder, LoginThrottle throttle, AuditService audit,
                                 AppProperties properties) {
         this.jdbc = jdbc;
         this.users = users;
         this.memberships = memberships;
+        this.organizations = organizations;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
@@ -57,10 +60,14 @@ public class PasswordResetService {
         if (targetUserId.equals(actor.userId())) {
             throw ApiException.badRequest("USE_CHANGE_PASSWORD", "Use Change password in your own settings");
         }
-        // 404 for non-members so ids of other organizations' users cannot be probed
+        organizations.lockMembershipChanges(actor.organizationId());
+        Role issuerRole = memberships.findEnabledPrincipal(actor.userId(), actor.organizationId())
+                .map(CurrentUser::role).filter(role -> role.atLeast(Role.ADMIN))
+                .orElseThrow(() -> ApiException.forbidden("Only admins can issue reset links"));
+        // Return 404 for targets outside this organization.
         Membership target = memberships.findByUserIdAndOrganizationId(targetUserId, actor.organizationId())
                 .orElseThrow(() -> ApiException.notFound("Member"));
-        if (target.getRole().atLeast(actor.role())) {
+        if (target.getRole().atLeast(issuerRole)) {
             throw ApiException.forbidden("You can only reset the password of someone with a lower role than yours");
         }
         List<Membership> all = memberships.findByUserIdOrderByCreatedAtAsc(targetUserId);
@@ -105,7 +112,8 @@ public class PasswordResetService {
         UUID userId = (UUID) rows.get(0).get("user_id");
         UUID orgId = (UUID) rows.get(0).get("organization_id");
         UUID issuerId = (UUID) rows.get(0).get("created_by");
-        // Recheck authorization because memberships and roles can change after issuance.
+        // Serialize with membership changes in the issuing organization, then recheck authorization.
+        organizations.lockMembershipChanges(orgId);
         List<Membership> currentMemberships = memberships.findByUserIdOrderByCreatedAtAsc(userId);
         Membership issuer = memberships.findByUserIdAndOrganizationId(issuerId, orgId)
                 .filter(member -> member.getRole().atLeast(Role.ADMIN))

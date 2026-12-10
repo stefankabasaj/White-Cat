@@ -10,10 +10,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Builds the (small, bounded, tenant-scoped) business snapshot given to the model. Every statement is filtered
- * by :org, and each list is capped, so a prompt can never contain another organization's data or grow unbounded.
- */
+/** Builds the model's business context from tenant-filtered queries, capped lists and trimmed fields. */
 @Service
 public class AiContextService {
 

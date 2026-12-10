@@ -18,11 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Aggregations are plain SQL (clearer and faster than entity graphs for reporting). EVERY query is
- * scoped by :org, and the same statements are kept in src/test/sql/dashboard_queries.sql, where they
- * were executed against PostgreSQL 16 with a second tenant's data present to prove isolation.
- */
+/** Tenant-scoped reporting queries share a repeatable-read snapshot for each summary. */
 @Service
 public class DashboardService {
 

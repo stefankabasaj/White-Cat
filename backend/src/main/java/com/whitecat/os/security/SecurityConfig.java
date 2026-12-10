@@ -43,8 +43,8 @@ public class SecurityConfig {
                                                    PrincipalResolver principalResolver,
                                                    ObjectMapper objectMapper) throws Exception {
         http
-                // Stateless bearer-token API: no server session, so CSRF on the API surface does not apply.
-                // The refresh cookie is SameSite=Lax, path-scoped, and its endpoints also require a custom header.
+                // Bearer authentication is not based on ambient browser credentials.
+                // Cookie-authenticated refresh/logout require a custom header and restrictive CORS.
                 .csrf(csrf -> csrf.disable())
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

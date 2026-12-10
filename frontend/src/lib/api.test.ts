@@ -107,6 +107,18 @@ describe("api client", () => {
     await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
   });
 
+  it("rejects error details from a previous workspace", async () => {
+    setSession(session("old"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const pending = request("/api/thing");
+    const changed = session("new");
+    changed.me.organization.id = "o2";
+    setSession(changed);
+    finish(json(400, { detail: "Old workspace details" }));
+    await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  });
+
   it("shares a single refresh between concurrent 401s", async () => {
     setSession(session("old"));
     let refreshCalls = 0;

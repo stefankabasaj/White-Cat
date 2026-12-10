@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    /** Browsers cannot attach a custom header cross-site without a CORS preflight, which we do not allow. */
+    /** Refresh and logout require a header that triggers preflight from untrusted browser origins. */
     static final String CSRF_HEADER = "X-Requested-With";
 
     private final AuthService authService;

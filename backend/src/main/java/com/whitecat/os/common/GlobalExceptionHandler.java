@@ -21,7 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * Single place that turns exceptions into consistent RFC 7807 responses with a stable "code" and,
- * for validation failures, a field-to-message "errors" map. Unexpected errors never leak internals.
+ * for validation failures, a field-to-message "errors" map. Unexpected exceptions return a generic response.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {

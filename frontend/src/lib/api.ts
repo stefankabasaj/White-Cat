@@ -165,8 +165,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       response = await send(path, options, auth);
     }
   }
+  // Do not surface error details from a workspace that is no longer active.
   if (!response.ok) {
-    throw await toApiError(response);
+    const error = await toApiError(response);
+    if (response.status !== 401 || sessionScope !== null) ensureScope();
+    throw error;
   }
   ensureScope();
   if (response.status === 204) {

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Resolves the caller from the database on every request. The role is NOT taken from the token,
- * so demoting or removing a member, or disabling a user, takes effect on their very next request.
+ * so new requests use the current role, membership and account status. In-flight requests are not revoked.
  */
 @Component
 public class MembershipPrincipalResolver implements PrincipalResolver {

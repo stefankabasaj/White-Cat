@@ -6,7 +6,7 @@
 
 White Cat OS is a business management application for agencies and consultancies. It brings client relationships, sales, projects, invoices and internal operations into one shared workspace.
 
-[Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
+[Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 
 ## Features
 
@@ -23,10 +23,10 @@ Java 21, Spring Boot 3.5, PostgreSQL 16, Flyway, Spring Security, Next.js 16, Ty
 
 ## Engineering decisions
 
-- **Tenant isolation:** requests resolve the organization from the authenticated principal. Tenant-scoped queries and composite foreign keys prevent cross-organization relationships.
+- **Tenant isolation:** requests resolve the organization from the authenticated principal. Tenant-scoped queries constrain access; composite foreign keys constrain tenant-owned relationships. Database row-level security is not implemented.
 - **Authentication:** short-lived access tokens, hashed rotating refresh tokens in HttpOnly cookies, database-backed membership checks and optional Redis login throttling.
 - **AI with approval:** an LLM provider interface separates model integration from application logic. Proposed tasks require user approval before creation.
-- **Consistency:** invoice mutations use database locks; automation claims prevent duplicate follow-up tasks for a rule and invoice.
+- **Consistency:** invoice, task and deal mutations use row locks; automation claims and eligibility checks prevent duplicate follow-up tasks for a rule and invoice.
 - **Deployment:** a modular monolith keeps domain boundaries explicit without introducing distributed transaction overhead.
 
 The [architecture notes](docs/ARCHITECTURE.md) explain these decisions and their limitations.
@@ -106,6 +106,6 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. Earlier CI runs passed compilation, integration tests, frontend checks and Docker builds. Check the current CI run before using the latest revision. Browser-based end-to-end testing against the real API and live AI provider validation remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. Earlier CI runs passed compilation, integration tests, frontend checks and Docker builds. Check the current CI run before using the latest revision. A Chromium smoke test against the real API passed in CI at `e478be5`; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
