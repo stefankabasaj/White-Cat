@@ -1,4 +1,5 @@
 export function formatMoney(amount: number, currency: string, options: { compact?: boolean; exact?: boolean } = {}): string {
+  if (!Number.isFinite(amount)) return "—";
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -13,15 +14,23 @@ export function formatMoney(amount: number, currency: string, options: { compact
 }
 
 export function formatPercent(ratio: number | null): string {
-  if (ratio === null || Number.isNaN(ratio)) return "—";
+  if (ratio === null || !Number.isFinite(ratio)) return "—";
   return `${Math.round(ratio * 100)}%`;
+}
+
+function dateOnly(iso: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const date = new Date(`${iso}T00:00:00`);
+  if (!Number.isFinite(date.getTime())) return null;
+  const [year, month, day] = iso.split("-").map(Number);
+  return date.getFullYear() === year && date.getMonth() + 1 === month && date.getDate() === day ? date : null;
 }
 
 export function formatDate(iso: string | null): string {
   if (!iso) return "—";
   // date-only values (yyyy-mm-dd) must not shift with the viewer's timezone
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? dateOnly(iso) : new Date(iso);
+  if (!date || !Number.isFinite(date.getTime())) return "—";
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -29,6 +38,8 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "";
   const seconds = Math.round((now.getTime() - then) / 1000);
+  if (!Number.isFinite(seconds)) return "";
+  if (seconds < -45) return formatDate(iso);
   if (seconds < 45) return "just now";
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
@@ -42,7 +53,8 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
 /** True when an expected-close date (yyyy-mm-dd) is before today in the viewer's calendar. */
 export function isOverdue(expectedCloseDate: string | null, now: Date = new Date()): boolean {
   if (!expectedCloseDate) return false;
-  const due = new Date(`${expectedCloseDate}T00:00:00`);
+  const due = dateOnly(expectedCloseDate);
+  if (!due) return false;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return due.getTime() < today.getTime();
 }
@@ -50,15 +62,14 @@ export function isOverdue(expectedCloseDate: string | null, now: Date = new Date
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  const first = Array.from(parts[0] ?? "")[0] ?? "";
+  const last = parts.length > 1 ? (Array.from(parts[parts.length - 1] ?? "")[0] ?? "") : "";
   return (first + last).toUpperCase();
 }
 
 export function monthLabel(yyyyMm: string): string {
-  const [year, month] = yyyyMm.split("-").map(Number);
-  if (!year || !month) return yyyyMm;
-  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "short" });
+  const date = dateOnly(`${yyyyMm}-01`);
+  return date ? date.toLocaleDateString("en-US", { month: "short" }) : yyyyMm;
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -109,7 +120,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export function actionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action;
+  return Object.hasOwn(ACTION_LABELS, action) ? ACTION_LABELS[action]! : action;
 }
 
 /** "IN_PROGRESS" -> "In progress" */

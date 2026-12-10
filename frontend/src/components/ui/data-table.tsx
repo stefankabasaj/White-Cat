@@ -55,10 +55,11 @@ export function DataTable<T>({
   pagination?: PageState;
 }) {
   const showSkeleton = loading && !rows;
-  const isEmpty = !loading && !error && rows !== undefined && rows.length === 0;
+  const isEmpty = !loading && rows !== undefined && rows.length === 0;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-bg">
+    <div className="overflow-hidden rounded-lg border border-border bg-bg" aria-busy={loading || undefined}>
+      {error && rows ? <ErrorState message={error.message} onRetry={onRetry} /> : null}
       {error && !rows ? (
         <ErrorState message={error.message} onRetry={onRetry} />
       ) : isEmpty ? (
@@ -104,7 +105,7 @@ export function DataTable<T>({
             <tbody>
               {showSkeleton
                 ? Array.from({ length: 6 }, (_, index) => (
-                    <tr key={index} className="border-b border-border last:border-0">
+                    <tr key={index} aria-hidden="true" className="border-b border-border last:border-0">
                       {columns.map((column) => (
                         <td key={column.key} className="h-11 px-4">
                           <Skeleton className="h-3.5 w-3/4" />
@@ -116,7 +117,10 @@ export function DataTable<T>({
                     <tr
                       key={rowKey(row)}
                       tabIndex={onRowClick ? 0 : undefined}
-                      onClick={onRowClick ? () => onRowClick(row) : undefined}
+                      onClick={onRowClick ? (event) => {
+                        if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, [role='button']")) return;
+                        onRowClick(row);
+                      } : undefined}
                       onKeyDown={
                         onRowClick
                           ? (event) => {
@@ -150,15 +154,16 @@ export function DataTable<T>({
 }
 
 function Pagination({ page, size, totalItems, totalPages, onChange }: PageState) {
-  const from = Math.min(page * size + 1, totalItems);
+  const from = page * size + 1;
   const to = Math.min((page + 1) * size, totalItems);
+  const range = from > totalItems ? "0" : `${from}–${to}`;
   return (
     <div className="flex items-center justify-between gap-3 border-t border-border bg-surface px-4 py-2 text-xs text-fg-subtle">
       <span>
-        {from}–{to} of {totalItems.toLocaleString("en-US")}
+        {range} of {totalItems.toLocaleString("en-US")}
       </span>
       <div className="flex items-center gap-1">
-        <Button size="sm" variant="ghost" disabled={page <= 0} onClick={() => onChange(page - 1)} aria-label="Previous page">
+        <Button size="sm" variant="ghost" disabled={page <= 0} onClick={() => onChange(Math.max(0, Math.min(page - 1, totalPages - 1)))} aria-label="Previous page">
           <ChevronLeft className="size-3.5" />
         </Button>
         <span className="min-w-14 text-center tabular-nums">

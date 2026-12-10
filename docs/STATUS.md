@@ -15,6 +15,8 @@ White Cat OS is a development-stage business management application. Passing aut
 
 The CI workflow now uses the Maven installation on the hosted runner to avoid a separate Maven distribution download. At revision `d6f9bfd`, the [full CI run](https://github.com/stefankabasaj/White-Cat/actions/runs/48377137638) passed, including Compose startup and API smoke checks. New revisions must be checked separately.
 
+At revision `6642540`, the [full CI run](https://github.com/stefankabasaj/White-Cat/actions/runs/48427569788) passed after adding concurrency tests for CRM and task transitions, automation candidate revalidation and session handling.
+
 See [successful CI run](https://github.com/stefankabasaj/White-Cat/actions/runs/48349031933) and [current workflow runs](https://github.com/stefankabasaj/White-Cat/actions). Later revisions require their own CI results. The workflow now includes Compose startup and a registration/dashboard smoke check.
 
 ## Implemented scope

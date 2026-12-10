@@ -52,6 +52,19 @@ describe("format", () => {
     expect(actionLabel("something.new")).toBe("something.new");
   });
 
+  it("handles invalid numbers and calendar dates without misleading output", () => {
+    expect(formatMoney(Number.NaN, "USD")).toBe("—");
+    expect(formatMoney(Infinity, "USD")).toBe("—");
+    expect(formatPercent(Infinity)).toBe("—");
+    expect(formatDate("2026-02-30")).toBe("—");
+    expect(formatDate("2024-02-29")).toBe("Feb 29, 2024");
+    expect(isOverdue("2026-02-30", new Date(2026, 5, 1))).toBe(false);
+    expect(monthLabel("2026-13")).toBe("2026-13");
+    expect(actionLabel("toString")).toBe("toString");
+    expect(initials("😀 Smith")).toBe("😀S");
+    expect(formatRelative("2026-06-03T12:00:00Z", new Date("2026-06-01T12:00:00Z"))).not.toBe("just now");
+  });
+
   it("humanizes enum values", () => {
     expect(enumLabel("IN_PROGRESS")).toBe("In progress");
     expect(enumLabel("ON_HOLD")).toBe("On hold");

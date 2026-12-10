@@ -33,6 +33,36 @@ describe("DataTable", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
+  it("keeps existing rows visible and shows a retry when a refresh fails", async () => {
+    const retry = vi.fn();
+    render(<DataTable columns={columns} rows={[{ id: "1", name: "Acme" }]} rowKey={(r) => r.id} loading={false}
+      error={new Error("Refresh failed")} onRetry={retry} empty={null} />);
+    expect(screen.getByText("Acme")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Refresh failed");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("does not open a row when its own action button is clicked", async () => {
+    const onRowClick = vi.fn();
+    const action = vi.fn();
+    const actionColumns: Column<Row>[] = [{ key: "name", header: "Name", render: (r) => <button onClick={action}>{r.name}</button> }];
+    render(<DataTable columns={actionColumns} rows={[{ id: "1", name: "Acme" }]} rowKey={(r) => r.id}
+      loading={false} onRowClick={onRowClick} empty={null} />);
+    await userEvent.click(screen.getByRole("button", { name: "Acme" }));
+    expect(action).toHaveBeenCalledOnce();
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it("recovers from a page that disappeared after deleting records", async () => {
+    const onChange = vi.fn();
+    render(<DataTable columns={columns} rows={[]} rowKey={(r) => r.id} loading={false} empty={<p>empty</p>}
+      pagination={{ page: 4, size: 25, totalItems: 26, totalPages: 2, onChange }} />);
+    expect(screen.getByText("0 of 26")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(onChange).toHaveBeenCalledWith(1);
+  });
+
   it("calls onSort for sortable headers and reports aria-sort", async () => {
     const onSort = vi.fn();
     render(
