@@ -39,7 +39,7 @@ public class AccountController {
         return authService.updateProfile(user, request.fullName());
     }
 
-    /** Revokes existing refresh tokens and returns a new session. Issued access tokens expire normally. */
+    /** Invalidates the previous credential version and returns a new session. */
     @PostMapping("/password")
     public ResponseEntity<AuthResponse> changePassword(@AuthenticationPrincipal CurrentUser user,
                                                        @Valid @RequestBody ChangePasswordRequest request) {

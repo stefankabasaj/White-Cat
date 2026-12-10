@@ -100,14 +100,16 @@ export interface RequestOptions {
 
 export function buildUrl(path: string, query?: Query): string {
   if (!query) return path;
-  const params = new URLSearchParams();
+  const queryStart = path.indexOf("?");
+  const base = queryStart === -1 ? path : path.slice(0, queryStart);
+  const params = new URLSearchParams(queryStart === -1 ? "" : path.slice(queryStart + 1));
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null && value !== "") {
       params.set(key, String(value));
     }
   }
   const qs = params.toString();
-  return qs ? `${path}?${qs}` : path;
+  return qs ? `${base}?${qs}` : base;
 }
 
 function send(path: string, options: RequestOptions, auth: boolean): Promise<Response> {

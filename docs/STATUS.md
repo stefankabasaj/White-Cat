@@ -4,7 +4,7 @@ White Cat OS is a development-stage business management application. Passing aut
 
 ## Verification
 
-The [full CI run at `e478be5`](https://github.com/stefankabasaj/White-Cat/actions/runs/48439632896) passed on both branches. The checks covered:
+The [full CI run at `32acb1a`](https://github.com/stefankabasaj/White-Cat/actions/runs/48440250318) also passed on both branches. The [full CI run at `e478be5`](https://github.com/stefankabasaj/White-Cat/actions/runs/48439632896) passed on both branches. The checks covered:
 
 | Area | Evidence |
 |---|---|
@@ -38,7 +38,7 @@ Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Pass
 ## Known limitations
 
 - Invitation and password reset links are shared manually. Self-service password recovery and email delivery are not implemented.
-- Existing access tokens expire naturally after password reset; they are not immediately revoked. Revocation and cross-tab behavior still warrant concurrency testing. Password-reset issuance and redemption are serialized with membership changes in the issuing organization, not across all organizations.
+- Credential versions invalidate access and refresh tokens after a password change or reset commits. Access tokens issued before V10 must refresh or sign in again. The new mechanism is subject to CI verification; concurrent session operations still warrant testing. Password-reset issuance and redemption are serialized with membership changes in the issuing organization, not across all organizations.
 - A login throttle is not a comprehensive rate limiter. Distributed AI request quotas are not implemented. Requests already in progress can complete after a membership or role change.
 - The AI workspace sends selected organization data and user prompts to the configured provider. History is shared within the organization. Verify provider configuration, privacy terms and retention before production use.
 - Dates and summary periods use UTC on the server. The organization has one display currency; changing it does not convert previously recorded values. There is no multi-currency accounting.

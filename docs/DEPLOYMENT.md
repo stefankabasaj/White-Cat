@@ -34,7 +34,7 @@ umask 077
 docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > whitecat-backup.dump
 ```
 
-Review Flyway migrations and database capacity before upgrading. Large existing tables may need a planned maintenance window for index creation. Keep the previous application image; do not assume database migrations can be rolled back automatically.
+Review Flyway migrations and database capacity before upgrading. V10 adds credential versions to user and refresh-token records. Stop old API instances before applying V10; mixed-version session issuance is not supported. Previously issued access tokens must refresh or sign in again. Large existing tables may need a planned maintenance window for index creation. Keep the previous application image; do not assume database migrations can be rolled back automatically.
 
 ## Performance
 
