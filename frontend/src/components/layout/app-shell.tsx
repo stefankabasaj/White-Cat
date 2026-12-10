@@ -3,7 +3,7 @@
 import { Building2, Check, ChevronsUpDown, Contact, FileText, FolderKanban, Receipt, Sparkles, Workflow, Handshake, LayoutDashboard, ListChecks, LogOut, Menu as MenuIcon, Settings, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
@@ -30,7 +30,6 @@ const NAV: { href: string; label: string; icon: typeof Wallet; exact?: boolean }
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const router = useRouter();
@@ -53,8 +52,24 @@ function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // Close the drawer when the route changes.
   const [drawerFor, setDrawerFor] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLDialogElement>(null);
   const drawer = drawerFor === pathname;
   const setDrawer = (open: boolean) => setDrawerFor(open ? pathname : null);
+
+  useEffect(() => {
+    const dialog = drawerRef.current;
+    if (!dialog || !drawer) return;
+    dialog.showModal();
+    const desktop = window.matchMedia("(min-width: 768px)");
+    function closeOnDesktop(event: MediaQueryListEvent) {
+      if (event.matches) setDrawerFor(null);
+    }
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      if (dialog.open) dialog.close();
+    };
+  }, [drawer]);
 
   return (
     <div className="min-h-dvh bg-bg">
@@ -63,17 +78,22 @@ function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       {drawer ? (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-overlay" onClick={() => setDrawer(false)} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col border-r border-border bg-surface">
+        <dialog
+          ref={drawerRef}
+          aria-label="Navigation"
+          onCancel={(event) => { event.preventDefault(); setDrawer(false); }}
+          onClick={(event) => { if (event.target === event.currentTarget) setDrawer(false); }}
+          className="fixed inset-y-0 left-0 m-0 h-dvh max-h-dvh w-64 max-w-[85vw] border-0 bg-surface p-0 text-fg"
+        >
+          <aside className="flex h-full flex-col border-r border-border bg-surface">
             <SidebarContent pathname={pathname} onClose={() => setDrawer(false)} />
           </aside>
-        </div>
+        </dialog>
       ) : null}
 
       <div className="md:pl-60">
         <header className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-border bg-bg/95 px-4 md:px-6">
-          <Button variant="ghost" size="sm" className="px-1.5 md:hidden" aria-label="Open navigation" onClick={() => setDrawer(true)}>
+          <Button variant="ghost" size="sm" className="px-1.5 md:hidden" aria-label="Open navigation" aria-expanded={drawer} onClick={() => setDrawer(true)}>
             <MenuIcon className="size-4" />
           </Button>
           <div className="hidden md:block" />
@@ -102,13 +122,14 @@ function SidebarContent({ pathname, onClose }: { pathname: string; onClose?: () 
       <div className="px-2 pb-2">
         <OrgSwitcher />
       </div>
-      <nav className="flex-1 space-y-0.5 px-2" aria-label="Main">
+      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3" aria-label="Main">
         {NAV.map((item) => {
           const active = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.href}
               href={item.href}
+              onClick={onClose}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium",
@@ -144,11 +165,11 @@ function OrgSwitcher() {
   return (
     <Menu
       className="w-56"
-      trigger={({ toggle }) => (
+      trigger={({ open, toggle }) => (
         <button
           type="button"
           onClick={toggle}
-          aria-haspopup="menu"
+          aria-haspopup="menu" aria-expanded={open}
           className="flex h-9 w-full items-center gap-2 rounded-md border border-border-strong bg-bg px-2 text-left hover:bg-surface-2"
         >
           <Avatar name={me.organization.name} size="sm" />

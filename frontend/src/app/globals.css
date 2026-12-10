@@ -122,6 +122,18 @@
   }
 }
 
+@media (max-width: 767px) {
+  /* iOS zooms the viewport when a focused input has a smaller font size. */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    font-size: 16px;
+  }
+}
+
+dialog[aria-label="Navigation"]::backdrop {
+  background: var(--overlay);
+  opacity: 1;
+}
+
 /* Native <dialog> as modal / slide-over: free focus trap, Esc handling and inert background. */
 dialog.sheet {
   margin: 0 0 0 auto;
