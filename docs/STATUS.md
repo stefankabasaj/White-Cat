@@ -10,7 +10,7 @@ White Cat OS is a development-stage business management application. Passing aut
 | Frontend | Type checking, linting, unit/component tests and production build passed at `ff60937`. |
 | Docker | Image build passed at `ff60937`; a later documentation-only revision encountered Maven Central HTTP 429 during the Docker build. |
 | Database | Flyway migrations and Hibernate schema validation are exercised by backend integration tests. Earlier isolated SQL checks also tested tenant foreign keys and constraints. |
-| Browser | Earlier browser checks used a mock API. Full browser end-to-end and visual regression tests against the real API remain outstanding. |
+| Browser | Earlier browser checks used a mock API. A real Chromium smoke test against the Compose stack has been added to CI; its first successful execution must be confirmed. Broader browser and visual regression coverage remains outstanding. |
 | AI provider | The response parser and application flows are tested with controlled inputs. Live Anthropic API behavior and model availability have not been verified. |
 
 The CI workflow now uses the Maven installation on the hosted runner to avoid a separate Maven distribution download. At revision `d6f9bfd`, the [full CI run](https://github.com/stefankabasaj/White-Cat/actions/runs/48377137638) passed, including Compose startup and API smoke checks. New revisions must be checked separately.
@@ -44,11 +44,11 @@ Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Pass
 - The AI workspace sends selected organization data and user prompts to the configured provider. History is shared within the organization. Verify provider configuration, privacy terms and retention before production use.
 - Dates and summary periods use UTC on the server. The organization has one display currency; changing it does not convert previously recorded values. There is no multi-currency accounting.
 - Invoice numbers are allocated from the highest existing number under an organization lock; this is not a regulatory invoicing sequence.
-- Automation rules support one trigger and action. Each rule/invoice pair is claimed once, with a batch limit of 50 invoices per rule. Rule changes during active runs need further concurrency testing.
-- CSP allows inline scripts for framework compatibility. Nonce-based CSP, MFA, database row-level security, dependency auditing, load testing, backups and operational monitoring remain outstanding.
+- Automation rules support one trigger and action. Each rule/invoice pair is claimed once, with a batch limit of 50 invoices per rule. Rule and invoice eligibility is rechecked under row locks before each task is created. Further concurrency and capacity testing is still needed.
+- CSP allows inline scripts for framework compatibility. Nonce-based CSP, MFA, database row-level security, Java dependency auditing, representative load testing, verified backups and operational monitoring remain outstanding. CI includes an npm advisory gate and a bounded local load smoke test; results must be checked for each revision.
 
 ## Planned work
 
 Payment processing, invoice PDF/email export, tax and recurring invoicing, configurable pipelines, import/export, attachments, milestones, time tracking, additional automation triggers and AI action types are not implemented.
 
-Run the CI checks before deployment. Complete real browser end-to-end tests, live provider verification, security review and production operational checks before handling customer data.
+Run the CI checks before deployment. Complete browser coverage, live provider verification, security review and production operational checks before handling customer data. See [deployment checklist](DEPLOYMENT.md).

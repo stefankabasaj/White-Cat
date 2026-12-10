@@ -1,0 +1,41 @@
+# Deployment checklist
+
+White Cat OS is not yet approved for production customer data. Deploy a staging environment first.
+
+## Before exposing an instance
+
+- Require a successful backend, frontend, Compose/browser and dependency-audit job for the exact revision.
+- Investigate all reported advisories, including build-time dependencies; run a Java dependency vulnerability scan separately.
+- Use a dedicated staging database, synthetic records and an isolated network. Do not use production data or enable a live AI provider until its privacy terms and costs are reviewed.
+- Keep PostgreSQL, Redis and Spring Boot off the public network. Compose binds the frontend to loopback by default; use a TLS reverse proxy on the host.
+- Generate a unique random JWT secret (for example, `openssl rand -base64 48`) and database password. Never commit the populated environment file.
+- Set `SPRING_PROFILES_ACTIVE=prod`, `COOKIE_SECURE=true`, `THROTTLE_MODE=redis`, `REDIS_HEALTH_ENABLED=true`, `OPENAPI_ENABLED=false`. Set both frontend URL and CORS origin to the actual HTTPS origin, without a trailing slash. Startup rejects insecure production settings.
+- Confirm that the trusted reverse proxy controls forwarded headers and that the API is not directly reachable.
+- Limit signup, login and request body rates at the reverse proxy. Configure logs, alerts, database resource limits, and an incident response procedure.
+
+## Single-host staging
+
+With Docker Compose installed, copy `.env.example` to `.env`, configure the values above and restrict file permissions (chmod 600). Build and start with:
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+curl --fail http://127.0.0.1:8080/actuator/health
+```
+
+Configure an HTTPS reverse proxy for the chosen DNS name. The frontend forwards API calls to the backend over the private Compose network. Do not publish database or backend ports to the internet. The actual hostname, TLS certificates and proxy must be configured on the deployment host.
+
+## Backup and recovery
+
+Use encrypted backups and off-host retention. A backup is not verified until a restore has been tested against a disposable database. Example local dump:
+
+```sh
+umask 077
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > whitecat-backup.dump
+```
+
+Review Flyway migrations and database capacity before upgrading. Large existing tables may need a planned maintenance window for index creation. Keep the previous application image; do not assume database migrations can be rolled back automatically.
+
+## Performance
+
+The local load smoke test performs 60 authenticated read requests with four concurrent workers and reports latency. It verifies basic behavior, not production throughput. Run larger benchmarks with representative tenant data, measure query plans (EXPLAIN ANALYZE), and set SLOs before sizing infrastructure. Monitor API latency, database connections, CPU/memory, error rates and backup freshness.
