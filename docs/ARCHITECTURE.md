@@ -1,5 +1,7 @@
 # Architecture
 
+[Database model](DATABASE.md) · relational schema and constraints.
+
 ## Application structure
 
 White Cat OS uses a modular Spring Boot backend, PostgreSQL and a Next.js frontend. The backend is organized by domain under `com.whitecat.os`: identity, organization, auth, billing, audit, CRM, projects, finance, dashboard, AI, automation and demo data. Security, configuration and common utilities support these modules.
