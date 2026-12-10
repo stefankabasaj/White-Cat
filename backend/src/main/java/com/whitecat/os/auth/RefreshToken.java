@@ -23,6 +23,9 @@ public class RefreshToken {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
+    @Column(name = "credential_version", nullable = false, updatable = false)
+    private UUID credentialVersion;
+
     @Column(name = "token_hash", nullable = false, updatable = false)
     private String tokenHash;
 
@@ -38,9 +41,10 @@ public class RefreshToken {
     protected RefreshToken() {
     }
 
-    public RefreshToken(UUID userId, UUID organizationId, String tokenHash, Instant expiresAt) {
+    public RefreshToken(UUID userId, UUID organizationId, UUID credentialVersion, String tokenHash, Instant expiresAt) {
         this.userId = userId;
         this.organizationId = organizationId;
+        this.credentialVersion = credentialVersion;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
     }
@@ -55,6 +59,10 @@ public class RefreshToken {
 
     public UUID getOrganizationId() {
         return organizationId;
+    }
+
+    public UUID getCredentialVersion() {
+        return credentialVersion;
     }
 
     public Instant getExpiresAt() {

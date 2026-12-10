@@ -171,10 +171,16 @@ class AuthFlowIT extends AbstractIntegrationTest {
         call(first, post("/api/me/password"), Map.of("currentPassword", "nope-nope-nope",
                 "newPassword", "a-brand-new-password")).andExpect(status().isBadRequest());
 
-        call(first, post("/api/me/password"), Map.of("currentPassword", PASSWORD,
-                "newPassword", "a-brand-new-password")).andExpect(status().isOk());
+        MvcResult changed = call(first, post("/api/me/password"), Map.of("currentPassword", PASSWORD,
+                "newPassword", "a-brand-new-password")).andExpect(status().isOk()).andReturn();
+        Account current = toAccount(changed, first.email(), "a-brand-new-password");
 
+        call(first, get("/api/me"), null).andExpect(status().isUnauthorized());
+        call(second, get("/api/me"), null).andExpect(status().isUnauthorized());
+        call(current, get("/api/me"), null).andExpect(status().isOk());
         refresh(second.refreshToken()).andExpect(status().isUnauthorized());
+        // An obsolete refresh token must not revoke the new session.
+        refresh(current.refreshToken()).andExpect(status().isOk());
         login(first.email(), "a-brand-new-password").andExpect(status().isOk());
         login(first.email(), PASSWORD).andExpect(status().isUnauthorized());
     }

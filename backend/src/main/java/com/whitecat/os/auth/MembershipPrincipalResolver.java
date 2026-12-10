@@ -21,7 +21,8 @@ public class MembershipPrincipalResolver implements PrincipalResolver {
     }
 
     @Override
-    public Optional<CurrentUser> resolve(UUID userId, UUID organizationId) {
-        return memberships.findEnabledPrincipal(userId, organizationId);
+    public Optional<CurrentUser> resolve(UUID userId, UUID organizationId, UUID credentialVersion) {
+        return memberships.findEnabledPrincipal(userId, organizationId)
+                .filter(principal -> principal.credentialVersion().equals(credentialVersion));
     }
 }

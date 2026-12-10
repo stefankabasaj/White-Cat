@@ -10,6 +10,6 @@ import java.util.UUID;
  */
 public interface PrincipalResolver {
 
-    /** Empty when the user is disabled/missing or is no longer a member of the organization. */
-    Optional<CurrentUser> resolve(UUID userId, UUID organizationId);
+    /** Empty for disabled users, missing memberships or obsolete credential versions. */
+    Optional<CurrentUser> resolve(UUID userId, UUID organizationId, UUID credentialVersion);
 }

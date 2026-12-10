@@ -130,20 +130,22 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.unauthorized("Session expired"));
         Instant now = Instant.now();
 
+        // Reject obsolete credentials before considering refresh-token reuse.
+        User user = users.findById(stored.getUserId())
+                .filter(User::isEnabled)
+                .filter(account -> account.getCredentialVersion().equals(stored.getCredentialVersion()))
+                .orElseThrow(() -> ApiException.unauthorized("Session expired"));
+
         if (stored.isRevoked()) {
             boolean concurrentTabRace = stored.getRevokedAt().isAfter(now.minus(properties.jwt().refreshReuseGrace()));
             if (!concurrentTabRace) {
-                refreshTokens.revokeAllForUser(stored.getUserId(), now);
+                refreshTokens.revokeForCredentialVersion(stored.getUserId(), stored.getCredentialVersion(), now);
             }
             throw ApiException.unauthorized("Session expired");
         }
         if (stored.getExpiresAt().isBefore(now)) {
             throw ApiException.unauthorized("Session expired");
         }
-
-        User user = users.findById(stored.getUserId())
-                .filter(User::isEnabled)
-                .orElseThrow(() -> ApiException.unauthorized("Session expired"));
 
         UUID organizationId = stored.getOrganizationId();
         if (!memberships.existsByUserIdAndOrganizationId(user.getId(), organizationId)) {
@@ -174,7 +176,10 @@ public class AuthService {
         if (!memberships.existsByUserIdAndOrganizationId(actor.userId(), organizationId)) {
             throw ApiException.notFound("Organization");
         }
-        User user = users.findById(actor.userId()).orElseThrow(() -> ApiException.notFound("User"));
+        User user = users.findById(actor.userId())
+                .filter(User::isEnabled)
+                .filter(account -> account.getCredentialVersion().equals(actor.credentialVersion()))
+                .orElseThrow(() -> ApiException.unauthorized("Session expired"));
         if (currentRefreshToken != null && !currentRefreshToken.isBlank()) {
             refreshTokens.findByTokenHash(Tokens.sha256Hex(currentRefreshToken))
                     .filter(t -> t.getUserId().equals(actor.userId()))
@@ -216,14 +221,17 @@ public class AuthService {
 
     @Transactional
     public Session changePassword(CurrentUser actor, String currentPassword, String newPassword) {
-        User user = users.findById(actor.userId()).orElseThrow(() -> ApiException.notFound("User"));
+        User user = users.findForCredentialChange(actor.userId())
+                .filter(User::isEnabled)
+                .filter(account -> account.getCredentialVersion().equals(actor.credentialVersion()))
+                .orElseThrow(() -> ApiException.unauthorized("Session expired"));
         if (!PasswordPolicy.fitsBcrypt(currentPassword)
                 || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw ApiException.badRequest("INVALID_CURRENT_PASSWORD", "Current password is incorrect");
         }
         PasswordPolicy.requireAcceptable(newPassword);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
-        // Revoke existing refresh tokens before issuing a new session. Access tokens retain their expiry.
+        // Rotate the credential version and revoke old refresh tokens before starting a new session.
         refreshTokens.revokeAllForUser(user.getId(), Instant.now());
         return startSession(user, actor.organizationId());
     }
@@ -242,12 +250,12 @@ public class AuthService {
     }
 
     private Session startSession(User user, UUID organizationId) {
-        String accessToken = jwtService.createAccessToken(user.getId(), organizationId);
+        MeResponse me = buildMe(user, organizationId);
+        String accessToken = jwtService.createAccessToken(user.getId(), organizationId, user.getCredentialVersion());
         String refreshToken = Tokens.newOpaqueToken();
-        refreshTokens.save(new RefreshToken(user.getId(), organizationId, Tokens.sha256Hex(refreshToken),
+        refreshTokens.save(new RefreshToken(user.getId(), organizationId, user.getCredentialVersion(), Tokens.sha256Hex(refreshToken),
                 Instant.now().plus(properties.jwt().refreshTtl())));
-        return new Session(accessToken, jwtService.accessTtlSeconds(), refreshToken,
-                buildMe(user, organizationId));
+        return new Session(accessToken, jwtService.accessTtlSeconds(), refreshToken, me);
     }
 
     private MeResponse buildMe(User user, UUID organizationId) {

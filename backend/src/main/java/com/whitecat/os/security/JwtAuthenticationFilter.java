@@ -36,7 +36,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = header.substring(PREFIX.length()).trim();
             jwtService.parse(token)
-                    .flatMap(parsed -> principalResolver.resolve(parsed.userId(), parsed.organizationId()))
+                    .flatMap(parsed -> principalResolver.resolve(parsed.userId(), parsed.organizationId(), parsed.credentialVersion()))
                     .ifPresent(user -> authenticate(request, user));
         }
         chain.doFilter(request, response);

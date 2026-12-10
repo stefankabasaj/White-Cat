@@ -125,6 +125,8 @@ public class PasswordResetService {
                 || users.findById(issuerId).filter(User::isEnabled).isEmpty()) {
             throw invalid();
         }
+        User user = users.findForCredentialChange(userId).filter(User::isEnabled)
+                .orElseThrow(PasswordResetService::invalid);
         // Only one concurrent redemption may close the link.
         int closed = jdbc.update("update password_resets set closed_at = now() where id = :id and closed_at is null and expires_at > now()",
                 new MapSqlParameterSource("id", id));
@@ -132,7 +134,6 @@ public class PasswordResetService {
             throttle.recordFailure(throttleKey);
             throw invalid();
         }
-        User user = users.findById(userId).filter(User::isEnabled).orElseThrow(PasswordResetService::invalid);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         refreshTokens.revokeAllForUser(userId, Instant.now());
         throttle.reset(throttleKey);

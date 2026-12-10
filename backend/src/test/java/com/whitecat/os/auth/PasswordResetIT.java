@@ -1,5 +1,6 @@
 package com.whitecat.os.auth;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +45,7 @@ class PasswordResetIT extends AbstractIntegrationTest {
         String token = issue(owner, member);
 
         redeem(token, NEW_PASSWORD).andExpect(status().isNoContent());
+        call(member, get("/api/me"), null).andExpect(status().isUnauthorized());
 
         login(member.email(), PASSWORD).andExpect(status().isUnauthorized());
         login(member.email(), NEW_PASSWORD).andExpect(status().isOk());

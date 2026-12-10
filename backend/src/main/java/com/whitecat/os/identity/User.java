@@ -9,8 +9,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User extends Timestamped {
 
@@ -29,6 +31,9 @@ public class User extends Timestamped {
 
     @Column(nullable = false)
     private boolean enabled = true;
+
+    @Column(name = "credential_version", nullable = false)
+    private UUID credentialVersion = UUID.randomUUID();
 
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
@@ -56,6 +61,11 @@ public class User extends Timestamped {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+        this.credentialVersion = UUID.randomUUID();
+    }
+
+    public UUID getCredentialVersion() {
+        return credentialVersion;
     }
 
     public String getFullName() {

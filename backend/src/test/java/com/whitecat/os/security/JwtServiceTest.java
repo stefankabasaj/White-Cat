@@ -33,17 +33,19 @@ class JwtServiceTest {
         UUID user = UUID.randomUUID();
         UUID org = UUID.randomUUID();
 
-        var parsed = service.parse(service.createAccessToken(user, org));
+        UUID version = UUID.randomUUID();
+        var parsed = service.parse(service.createAccessToken(user, org, version));
 
         assertThat(parsed).isPresent();
         assertThat(parsed.get().userId()).isEqualTo(user);
         assertThat(parsed.get().organizationId()).isEqualTo(org);
+        assertThat(parsed.get().credentialVersion()).isEqualTo(version);
     }
 
     @Test
     void rejectsTamperedToken() {
         JwtService service = new JwtService(props(SECRET, Duration.ofMinutes(15)));
-        String token = service.createAccessToken(UUID.randomUUID(), UUID.randomUUID());
+        String token = service.createAccessToken(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         String tampered = token.substring(0, token.length() - 2) + (token.endsWith("AA") ? "BB" : "AA");
 
         assertThat(service.parse(tampered)).isEmpty();
@@ -54,14 +56,14 @@ class JwtServiceTest {
         JwtService issuer = new JwtService(props("another-secret-0123456789abcdef0123456789ab", Duration.ofMinutes(15)));
         JwtService verifier = new JwtService(props(SECRET, Duration.ofMinutes(15)));
 
-        assertThat(verifier.parse(issuer.createAccessToken(UUID.randomUUID(), UUID.randomUUID()))).isEmpty();
+        assertThat(verifier.parse(issuer.createAccessToken(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()))).isEmpty();
     }
 
     @Test
     void rejectsExpiredToken() {
         JwtService service = new JwtService(props(SECRET, Duration.ofSeconds(-5)));
 
-        assertThat(service.parse(service.createAccessToken(UUID.randomUUID(), UUID.randomUUID()))).isEmpty();
+        assertThat(service.parse(service.createAccessToken(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()))).isEmpty();
     }
 
     @Test
@@ -70,10 +72,10 @@ class JwtServiceTest {
         var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         Instant now = Instant.now();
         String noExpiration = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
-                .claim("org", UUID.randomUUID().toString()).issuedAt(Date.from(now))
+                .claim("org", UUID.randomUUID().toString()).claim("cv", UUID.randomUUID().toString()).issuedAt(Date.from(now))
                 .signWith(key, Jwts.SIG.HS256).compact();
         String noIssuedAt = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
-                .claim("org", UUID.randomUUID().toString()).expiration(Date.from(now.plusSeconds(900)))
+                .claim("org", UUID.randomUUID().toString()).claim("cv", UUID.randomUUID().toString()).expiration(Date.from(now.plusSeconds(900)))
                 .signWith(key, Jwts.SIG.HS256).compact();
         assertThat(service.parse(noExpiration)).isEmpty();
         assertThat(service.parse(noIssuedAt)).isEmpty();
@@ -85,8 +87,19 @@ class JwtServiceTest {
         var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         Instant future = Instant.now().plusSeconds(120);
         String token = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
-                .claim("org", UUID.randomUUID().toString()).issuedAt(Date.from(future))
+                .claim("org", UUID.randomUUID().toString()).claim("cv", UUID.randomUUID().toString()).issuedAt(Date.from(future))
                 .expiration(Date.from(future.plusSeconds(900))).signWith(key, Jwts.SIG.HS256).compact();
+        assertThat(service.parse(token)).isEmpty();
+    }
+
+    @Test
+    void rejectsLegacyTokenWithoutCredentialVersion() {
+        JwtService service = new JwtService(props(SECRET, Duration.ofMinutes(15)));
+        var key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        Instant now = Instant.now();
+        String token = Jwts.builder().issuer("white-cat-os").subject(UUID.randomUUID().toString())
+                .claim("org", UUID.randomUUID().toString()).issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(900))).signWith(key, Jwts.SIG.HS256).compact();
         assertThat(service.parse(token)).isEmpty();
     }
 

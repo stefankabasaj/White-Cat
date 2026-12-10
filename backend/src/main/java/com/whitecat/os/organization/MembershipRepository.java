@@ -17,7 +17,7 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
 
     /** Resolve an enabled member in one query; never use a role from the access token. */
     @Query("""
-            select new com.whitecat.os.common.CurrentUser(u.id, m.organizationId, m.role, u.email)
+            select new com.whitecat.os.common.CurrentUser(u.id, m.organizationId, m.role, u.email, u.credentialVersion)
             from Membership m join com.whitecat.os.identity.User u on u.id = m.userId
             where m.userId = :userId and m.organizationId = :orgId and u.enabled = true
             """)
