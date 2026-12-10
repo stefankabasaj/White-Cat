@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The most important property of a multi-tenant SaaS: one organization can never touch another's data. */
+/** Exercises tenant isolation at the API and relationship boundaries. */
 class TenantIsolationIT extends AbstractIntegrationTest {
 
     @Test
@@ -78,8 +78,9 @@ class TenantIsolationIT extends AbstractIntegrationTest {
     void aTokenForAnOrganizationTheUserDoesNotBelongToIsUseless() throws Exception {
         Account a = register("Org A");
         Account b = register("Org B");
-        // a validly signed token that claims A's user is acting inside B's organization
-        String forged = jwtService.createAccessToken(a.userId(), b.organizationId());
+        // Keep the genuine credential version so rejection exercises membership, not token revocation.
+        UUID credentialVersion = jwtService.parse(a.accessToken()).orElseThrow().credentialVersion();
+        String forged = jwtService.createAccessToken(a.userId(), b.organizationId(), credentialVersion);
 
         mvc.perform(get("/api/crm/companies").header("Authorization", "Bearer " + forged))
                 .andExpect(status().isUnauthorized());
