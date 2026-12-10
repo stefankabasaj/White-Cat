@@ -16,10 +16,10 @@ public final class Specs {
         return (root, query, cb) -> cb.equal(root.get("organizationId"), organizationId);
     }
 
-    /** Returns null (ignored by Specification composition) when value is null. */
+    /** An absent filter contributes no predicate. */
     public static <T> Specification<T> equal(String property, Object value) {
         if (value == null) {
-            return null;
+            return Specification.unrestricted();
         }
         return (root, query, cb) -> cb.equal(root.get(property), value);
     }
@@ -31,7 +31,7 @@ public final class Specs {
     /** Case-insensitive "contains" across several string properties; LIKE wildcards are escaped. */
     public static <T> Specification<T> containsAny(String searchTerm, String... properties) {
         if (searchTerm == null || searchTerm.isBlank()) {
-            return null;
+            return Specification.unrestricted();
         }
         String pattern = "%" + escapeLike(searchTerm.trim().toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> {
