@@ -4,7 +4,9 @@
 
 [![CI](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml)
 
-White Cat OS brings CRM, project delivery and invoicing into one workspace for agencies and consultancies. The AI module can suggest follow-up tasks, but a workspace member must approve a suggestion before it becomes a task.
+White Cat OS is a software product developed under the White Cat brand for agencies and consultancies. It combines customer relationship management, project delivery, invoicing and operational automation in a multi-tenant workspace.
+
+The platform is designed around organization-level access controls, auditable business operations and human approval of AI-proposed actions. This repository contains the application source, automated tests, deployment configuration and engineering documentation.
 
 [Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 
