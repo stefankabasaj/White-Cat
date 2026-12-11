@@ -33,7 +33,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Manages authentication, session rotation and account changes. */
 @Service
 public class AuthService {
 
@@ -103,7 +102,6 @@ public class AuthService {
 
         Optional<User> found = users.findByEmail(email);
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
-        // Reject passwords beyond BCrypt's 72-byte limit.
         boolean passwordMatches = PasswordPolicy.fitsBcrypt(password) && passwordEncoder.matches(password, hash);
         if (!passwordMatches || found.isEmpty() || !found.get().isEnabled()) {
             throttle.recordFailure(throttleKey);
@@ -172,7 +170,9 @@ public class AuthService {
         String hash = Tokens.sha256Hex(rawToken);
         refreshTokens.findUserIdByTokenHash(hash).ifPresent(userId -> {
             // Serialize with refresh so a just-issued successor is also revoked.
-            if (users.findForCredentialChange(userId).isEmpty()) return;
+            if (users.findForCredentialChange(userId).isEmpty()) {
+                return;
+            }
             refreshTokens.findByTokenHash(hash)
                     .filter(token -> token.getExpiresAt().isAfter(Instant.now()))
                     .ifPresent(token -> refreshTokens.revokeFamily(userId, token.getFamilyId(), Instant.now()));
@@ -278,7 +278,7 @@ public class AuthService {
 
     private MeResponse buildMe(User user, UUID organizationId) {
         List<Membership> userMemberships = memberships.findByUserIdOrderByCreatedAtAsc(user.getId());
-        Map<UUID, Organization> orgs = organizations
+        Map<UUID, Organization> organizationsById = organizations
                 .findAllById(userMemberships.stream().map(Membership::getOrganizationId).toList())
                 .stream().collect(Collectors.toMap(Organization::getId, Function.identity()));
 
@@ -287,12 +287,12 @@ public class AuthService {
                 .findFirst()
                 .map(Membership::getRole)
                 .orElseThrow(() -> ApiException.forbidden("You are not a member of this organization"));
-        Organization active = orgs.get(organizationId);
+        Organization activeOrganization = organizationsById.get(organizationId);
         List<MembershipDto> membershipDtos = userMemberships.stream()
-                .map(m -> new MembershipDto(m.getOrganizationId(), orgs.get(m.getOrganizationId()).getName(),
+                .map(m -> new MembershipDto(m.getOrganizationId(), organizationsById.get(m.getOrganizationId()).getName(),
                         m.getRole()))
                 .toList();
         return new MeResponse(new UserDto(user.getId(), user.getEmail(), user.getFullName()),
-                OrganizationDto.from(active), role, membershipDtos);
+                OrganizationDto.from(activeOrganization), role, membershipDtos);
     }
 }
