@@ -114,6 +114,6 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. The [CI run at `edec8fa`](https://github.com/stefankabasaj/White-Cat/actions/runs/48565272142) passed 131 Java tests, 44 frontend tests, frontend build checks and Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. The [CI run at `7693296`](https://github.com/stefankabasaj/White-Cat/actions/runs/48817849301) passed 136 Java tests (44 unit and 92 integration), 44 frontend tests, frontend build checks, the dependency audit and Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
