@@ -4,15 +4,15 @@ White Cat OS is a development-stage business management application. Passing aut
 
 ## Verification
 
-The [CI run at `edec8fa`](https://github.com/stefankabasaj/White-Cat/actions/runs/48565272142) passed after the AI context and API boundary changes. The checks covered:
+The [CI run at `7693296`](https://github.com/stefankabasaj/White-Cat/actions/runs/48817849301) passed on December 11, 2026. All four jobs completed successfully: backend, frontend, dependency audit and Docker. The checks covered:
 
 | Area | Evidence |
 |---|---|
-| Backend | 44 unit tests and 87 integration tests, with PostgreSQL 16, Flyway migrations and Hibernate validation. |
+| Backend | 44 unit tests and 92 integration tests, with PostgreSQL 16, Flyway migrations and Hibernate validation. |
 | Frontend | Type checking, lint, 44 tests and production build. |
 | Docker | Container build, startup, registration and dashboard API smoke checks. |
 | Browser | Chromium registration, company lifecycle, session restore, mobile navigation and sign-in/out against the Compose API. |
-| Load smoke | 60 successful authenticated reads, four workers, median 25.8 ms and P95 50.2 ms. Small synthetic CI workload, not a capacity benchmark. |
+| Load smoke | Concurrent local API smoke test passed. Small synthetic CI workload, not a capacity benchmark. |
 | Dependencies | The runtime dependency audit job passed. The earlier OSV migration scan reported no issues; see SECURITY.md for its revision. |
 | AI provider | Controlled inputs exercise parsing and application flows; live provider behavior is not verified. |
 
@@ -38,7 +38,7 @@ Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Pass
 ## Known limitations
 
 - Invitation and password reset links are shared manually. Self-service password recovery and email delivery are not implemented.
-- Credential versions invalidate access and refresh tokens after a password change or reset commits. Access tokens issued before V10 must refresh or sign in again. Reset links issued under an earlier credential version cannot change the current password. V12 invalidates open legacy links at upgrade; its [full CI](https://github.com/stefankabasaj/White-Cat/actions/runs/48569382583) passed. The full CI at `4691c7e` passed after updating the tenant-isolation test for credential versioning. V13 groups refresh tokens by session family and serializes refresh/logout using the user row lock. New concurrency tests require CI verification. Logout revokes the refresh family, not already-issued access tokens; organization switching without a cookie retains its bearer-only behavior. Historical rotation chains cannot be reconstructed during V13 backfill. Password-reset issuance and redemption are serialized with membership changes in the issuing organization, not across all organizations.
+- Credential versions invalidate access and refresh tokens after a password change or reset commits. Access tokens issued before V10 must refresh or sign in again. Reset links issued under an earlier credential version cannot change the current password. V12 invalidates open legacy links at upgrade; its [full CI](https://github.com/stefankabasaj/White-Cat/actions/runs/48569382583) passed. The full CI at `4691c7e` passed after updating the tenant-isolation test for credential versioning. V13 groups refresh tokens by session family and serializes refresh/logout using the user row lock. The backend suite passed in the CI run at `7693296`. Logout revokes the refresh family, not already-issued access tokens; organization switching without a cookie retains its bearer-only behavior. Historical rotation chains cannot be reconstructed during V13 backfill. Password-reset issuance and redemption are serialized with membership changes in the issuing organization, not across all organizations.
 - A login throttle is not a comprehensive rate limiter. AI request allowances now use an atomic PostgreSQL counter per organization and UTC month. Failed or interrupted provider calls consume a reservation; this is a request count, not a billing or token-cost cap. V11 is covered by the PostgreSQL integration suite in the CI run above. Requests already in progress can complete after a membership or role change.
 - The AI workspace sends selected organization data and user prompts to the configured provider. History is shared within the organization. Verify provider configuration, privacy terms and retention before production use.
 - Dates and summary periods use UTC on the server. The organization has one display currency; changing it does not convert previously recorded values. There is no multi-currency accounting.
