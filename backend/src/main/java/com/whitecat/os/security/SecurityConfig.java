@@ -47,8 +47,8 @@ public class SecurityConfig {
                 // Cookie-authenticated refresh/logout require a custom header and restrictive CORS.
                 .csrf(csrf -> csrf.disable())
                 .cors(Customizer.withDefaults())
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(e -> e
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, ex) ->
                                 writeProblem(objectMapper, response, HttpStatus.UNAUTHORIZED,
                                         "UNAUTHENTICATED", "Authentication is required"))
