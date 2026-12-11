@@ -127,7 +127,7 @@ public class AiService {
 
     public AiActionView reject(CurrentUser actor, UUID actionId) {
         UUID orgId = actor.organizationId();
-        store.requireAction(orgId, actionId);
+        AiAction action = store.requireAction(orgId, actionId);
         transactions.executeWithoutResult(status -> {
             store.decide(actor, actionId, AiActionStatus.REJECTED);
             audit.record(orgId, actor.userId(), "ai.action_rejected", "ai_action", actionId,
