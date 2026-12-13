@@ -92,7 +92,7 @@ public class ProjectService {
     @Transactional
     public ProjectView update(CurrentUser actor, UUID id, ProjectRequest request) {
         UUID orgId = actor.organizationId();
-        Project project = require(orgId, id);
+        Project project = requireForUpdate(orgId, id);
         validate(orgId, request);
         applyRequest(project, request);
         audit.record(orgId, actor.userId(), "project.updated", "project", project.getId(),
@@ -102,7 +102,7 @@ public class ProjectService {
 
     @Transactional
     public void delete(CurrentUser actor, UUID id) {
-        Project project = require(actor.organizationId(), id);
+        Project project = requireForUpdate(actor.organizationId(), id);
         projects.delete(project); // its tasks are removed by ON DELETE CASCADE
         audit.record(actor.organizationId(), actor.userId(), "project.deleted", "project", id,
                 "Deleted project " + project.getName());
@@ -110,6 +110,11 @@ public class ProjectService {
 
     Project require(UUID organizationId, UUID id) {
         return projects.findByIdAndOrganizationId(id, organizationId)
+                .orElseThrow(() -> ApiException.notFound("Project"));
+    }
+
+    private Project requireForUpdate(UUID organizationId, UUID id) {
+        return projects.findForUpdate(id, organizationId)
                 .orElseThrow(() -> ApiException.notFound("Project"));
     }
 
