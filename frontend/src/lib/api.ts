@@ -61,7 +61,7 @@ export function refreshSession(): Promise<AuthResponse | null> {
             method: "POST",
             headers: CSRF_HEADER,
             credentials: "same-origin",
-    redirect: "error",
+            redirect: "error",
             cache: "no-store",
           });
           if (sessionRevision !== revision) return null;
@@ -128,7 +128,7 @@ function send(path: string, options: RequestOptions, auth: boolean): Promise<Res
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     credentials: "same-origin",
-            redirect: "error",
+    redirect: "error",
     cache: "no-store",
     signal: options.signal,
   });
