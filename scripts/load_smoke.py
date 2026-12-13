@@ -1,5 +1,6 @@
 """Bounded local-only concurrent read check; not a capacity benchmark."""
 import json
+import math
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -46,10 +47,16 @@ def main():
             assert result["totalItems"] == 0
         return (time.perf_counter() - start) * 1000
 
+    start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=WORKERS) as executor:
         durations = sorted(executor.map(read, range(REQUESTS)))
-    p95 = durations[int(0.95 * (len(durations) - 1))]
-    print(f"{len(durations)} successful reads; concurrency={WORKERS}; median={statistics.median(durations):.1f} ms; p95={p95:.1f} ms")
+    elapsed = time.perf_counter() - start
+    p95 = durations[math.ceil(0.95 * len(durations)) - 1]
+    print(
+        f"{len(durations)} successful reads; concurrency={WORKERS}; "
+        f"median={statistics.median(durations):.1f} ms; p95={p95:.1f} ms; "
+        f"max={durations[-1]:.1f} ms; throughput={len(durations) / elapsed:.1f} reads/s"
+    )
 
 
 if __name__ == "__main__":
