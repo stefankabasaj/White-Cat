@@ -76,7 +76,7 @@ export default function AiWorkspacePage() {
       {status.isSuccess && !status.data.configured ? (
         <div className="mb-4 flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-warning" role="note">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>AI is unavailable until an administrator configures the API key. You can still view previous requests.</span>
+          <span>AI is unavailable until an administrator configures the API key and model. You can still view previous requests.</span>
         </div>
       ) : null}
 

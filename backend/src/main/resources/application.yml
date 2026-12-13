@@ -50,8 +50,8 @@ app:
     max-attempts: 5
     window: PT15M
   ai:
-    api-key: ${ANTHROPIC_API_KEY:}        # empty = AI workspace reports itself as not configured
-    model: ${AI_MODEL:claude-sonnet-5-5}
+    api-key: ${ANTHROPIC_API_KEY:}        # API key and model are both required
+    model: ${AI_MODEL:}
     monthly-request-limit: ${AI_MONTHLY_REQUEST_LIMIT:200}
 
   automations:
