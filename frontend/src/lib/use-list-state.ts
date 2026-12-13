@@ -3,21 +3,21 @@
 import { useState } from "react";
 import type { SortState } from "@/components/ui/data-table";
 
-/** Search / filter / sort / page state for server-paginated tables. Any change except paging resets to page 0. */
+/** Server-side table state. Changing search, filter or sort resets pagination. */
 export function useListState(defaultSort: SortState, defaultSize = 25) {
-  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<SortState>(defaultSort);
   const [page, setPage] = useState(0);
 
   return {
-    q,
+    q: query,
     filter,
     sort,
     page,
     size: defaultSize,
     setQ: (value: string) => {
-      setQ(value);
+      setQuery(value);
       setPage(0);
     },
     setFilter: (value: string) => {
@@ -25,7 +25,10 @@ export function useListState(defaultSort: SortState, defaultSize = 25) {
       setPage(0);
     },
     toggleSort: (key: string) => {
-      setSort((current) => (current.key === key ? { key, dir: current.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
+      setSort((current) => {
+        const dir = current.key === key && current.dir === "asc" ? "desc" : "asc";
+        return { key, dir };
+      });
       setPage(0);
     },
     setPage,
