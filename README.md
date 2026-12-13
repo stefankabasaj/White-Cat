@@ -4,9 +4,7 @@
 
 [![CI](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml)
 
-White Cat OS is a software product developed under the White Cat brand for agencies and consultancies. It combines customer relationship management, project delivery, invoicing and operational automation in a multi-tenant workspace.
-
-The platform is designed around organization-level access controls, auditable business operations and human approval of AI-proposed actions. This repository contains the application source, automated tests, deployment configuration and engineering documentation.
+White Cat OS is a business management application for agencies and consultancies. Teams manage clients, projects, invoices and recurring follow-ups in a shared workspace. Each organization has its own records, members and permissions. AI-proposed tasks require approval before they are created.
 
 [Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 
@@ -102,7 +100,7 @@ The [dependency security scan](https://github.com/stefankabasaj/White-Cat/action
 
 ## Configuration
 
-See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. AI features require `ANTHROPIC_API_KEY`.
+See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. The AI workspace is optional. Set `ANTHROPIC_API_KEY` to enable the provider and use `AI_MODEL` to select the model. Other workspace features do not require an API key.
 
 ## Repository structure
 
