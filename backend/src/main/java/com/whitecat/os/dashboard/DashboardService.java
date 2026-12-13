@@ -103,7 +103,7 @@ public class DashboardService {
             select a.action, a.summary, u.full_name, a.created_at
             from audit_log a left join users u on u.id = a.actor_id
             where a.organization_id = :org
-            order by a.created_at desc
+            order by a.created_at desc, a.id
             limit 8
             """;
 

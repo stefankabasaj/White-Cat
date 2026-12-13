@@ -14,7 +14,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
                                                             a.summary, a.createdAt, u.fullName)
             from AuditLog a left join com.whitecat.os.identity.User u on u.id = a.actorId
             where a.organizationId = :orgId
-            order by a.createdAt desc
+            order by a.createdAt desc, a.id
             """,
             countQuery = "select count(a) from AuditLog a where a.organizationId = :orgId")
     Page<AuditEntryView> findEntries(@Param("orgId") UUID organizationId, Pageable pageable);

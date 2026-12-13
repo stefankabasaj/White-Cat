@@ -1,6 +1,6 @@
 # Database model
 
-The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V13. They omit most non-key fields and secondary user references for readability.
+The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V14. They omit most non-key fields and secondary user references for readability.
 
 ## Identity and organization
 
@@ -84,5 +84,7 @@ erDiagram
 ```
 
 V11 seeds monthly counters from recorded requests. Each accepted provider call consumes one reservation in the UTC month of admission, including failures. Automation claims are unique per rule and subject. The subject ID is a logical reference, not a foreign key to invoices. The schema and service code govern which actions may be approved and applied.
+
+V14 adds a tenant-scoped audit index ordered by creation time and ID. Audit pages and dashboard activity use the same ordering so records with identical timestamps have a deterministic sequence.
 
 See the [Flyway migrations](../backend/src/main/resources/db/migration/) for exact definitions, including deletion semantics, indexes, checks and fields omitted here. See [architecture](ARCHITECTURE.md) for the request flow.
