@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 const CloseContext = createContext<() => void>(() => {});
@@ -22,6 +22,18 @@ export function Menu({
   const triggerRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  const toggle = useCallback(() => {
+    if (!open) {
+      triggerRef.current = wrapper.current?.querySelector<HTMLElement>("[aria-haspopup='menu']") ?? null;
+    }
+    setOpen(!open);
+  }, [open]);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? []);
@@ -32,8 +44,7 @@ export function Menu({
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
-        triggerRef.current?.focus();
+        close();
         return;
       }
       if (!menuRef.current?.contains(document.activeElement)) return;
@@ -55,18 +66,13 @@ export function Menu({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, close]);
 
   return (
     <div ref={wrapper} className="relative">
-      {trigger({ open, toggle: () => {
-        if (!open) {
-          triggerRef.current = wrapper.current?.querySelector<HTMLElement>("[aria-haspopup='menu']") ?? null;
-        }
-        setOpen((value) => !value);
-      } })}
+      {trigger({ open, toggle })}
       {open ? (
-        <CloseContext.Provider value={() => { setOpen(false); triggerRef.current?.focus(); }}>
+        <CloseContext.Provider value={close}>
           <div
             ref={menuRef}
             role="menu"
