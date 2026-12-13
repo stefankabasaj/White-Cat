@@ -6,6 +6,7 @@ import { DataTable, type Column } from "./data-table";
 import { EmptyState } from "./empty-state";
 import { ConfirmDialog } from "./dialog";
 import { Field, Input } from "./field";
+import { Menu, MenuItem } from "./menu";
 
 interface Row {
   id: string;
@@ -89,6 +90,30 @@ describe("DataTable", () => {
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(onChange).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("Menu", () => {
+  it("moves focus with arrow keys and restores it on Escape", async () => {
+    const select = vi.fn();
+    render(<Menu trigger={({ open, toggle }) =>
+      <button aria-haspopup="menu" aria-expanded={open} onClick={toggle}>Actions</button>}>
+      <MenuItem onSelect={select}>Edit</MenuItem>
+      <MenuItem onSelect={select}>Delete</MenuItem>
+    </Menu>);
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    await userEvent.click(trigger);
+    const edit = screen.getByRole("menuitem", { name: "Edit" });
+    const remove = screen.getByRole("menuitem", { name: "Delete" });
+    expect(edit).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(remove).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(edit).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(select).not.toHaveBeenCalled();
   });
 });
 

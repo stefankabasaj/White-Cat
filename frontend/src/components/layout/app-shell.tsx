@@ -201,8 +201,8 @@ function UserMenu() {
   return (
     <Menu
       align="right"
-      trigger={({ toggle }) => (
-        <button type="button" onClick={toggle} aria-label="Account menu" aria-haspopup="menu" className="rounded-full">
+      trigger={({ open, toggle }) => (
+        <button type="button" onClick={toggle} aria-label="Account menu" aria-haspopup="menu" aria-expanded={open} className="rounded-full">
           <Avatar name={me.user.fullName} />
         </button>
       )}

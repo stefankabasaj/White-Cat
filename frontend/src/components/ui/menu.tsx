@@ -19,29 +19,56 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    function onPointerDown(event: MouseEvent) {
+    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? []);
+    items()[0]?.focus();
+    function onPointerDown(event: PointerEvent) {
       if (wrapper.current && !wrapper.current.contains(event.target as Node)) setOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (!menuRef.current?.contains(document.activeElement)) return;
+      const options = items();
+      const index = options.findIndex((item) => item === document.activeElement);
+      if (event.key === "Tab") {
+        setOpen(false);
+        return;
+      }
+      if (!options.length || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+        : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+      options[next]?.focus();
     }
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
 
   return (
     <div ref={wrapper} className="relative">
-      {trigger({ open, toggle: () => setOpen((value) => !value) })}
+      {trigger({ open, toggle: () => {
+        if (!open) {
+          triggerRef.current = wrapper.current?.querySelector<HTMLElement>("[aria-haspopup='menu']") ?? null;
+        }
+        setOpen((value) => !value);
+      } })}
       {open ? (
-        <CloseContext.Provider value={() => setOpen(false)}>
+        <CloseContext.Provider value={() => { setOpen(false); triggerRef.current?.focus(); }}>
           <div
+            ref={menuRef}
             role="menu"
             className={cn(
               "absolute z-50 mt-1 min-w-52 rounded-md bg-bg p-1 shadow-pop",
@@ -75,6 +102,7 @@ export function MenuItem({
     <button
       type="button"
       role="menuitem"
+      tabIndex={-1}
       onClick={() => {
         onSelect();
         close();
