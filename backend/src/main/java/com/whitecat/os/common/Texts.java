@@ -8,6 +8,8 @@ public final class Texts {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+    private static final int MAX_SLUG_BASE_LENGTH = 60;
+    private static final int SLUG_SUFFIX_LENGTH = 6;
 
     private Texts() {
     }
@@ -35,19 +37,19 @@ public final class Texts {
         if (base.isEmpty()) {
             base = "org";
         }
-        if (base.length() > 60) {
-            base = base.substring(0, 60).replaceAll("-+$", "");
+        if (base.length() > MAX_SLUG_BASE_LENGTH) {
+            base = base.substring(0, MAX_SLUG_BASE_LENGTH).replaceAll("-+$", "");
         }
-        StringBuilder suffix = new StringBuilder();
-        for (int i = 0; i < 6; i++) {
+        StringBuilder suffix = new StringBuilder(SLUG_SUFFIX_LENGTH);
+        for (int i = 0; i < SLUG_SUFFIX_LENGTH; i++) {
             suffix.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
         }
         return base + "-" + suffix;
     }
 
     /** Handle letters not decomposed by Unicode normalization. */
-    private static String transliterate(String lowerCased) {
-        return lowerCased
+    private static String transliterate(String lowercase) {
+        return lowercase
                 .replace("ł", "l")
                 .replace("ø", "o")
                 .replace("đ", "d")
