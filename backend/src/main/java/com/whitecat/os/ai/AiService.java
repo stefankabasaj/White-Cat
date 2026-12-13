@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -70,14 +71,13 @@ public class AiService {
             throw ApiException.badRequest("EMPTY_PROMPT", "Write a request first");
         }
         if (!llm.configured()) {
-            throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
         String organizationContext = context.build(orgId, organizations.get(orgId).getCurrency());
         String providerPrompt = organizationContext + "\n\nRequest:\n" + prompt;
 
-        // Commit the allowance before contacting the provider. A failed or interrupted call
-        // still consumes one request because its upstream cost may be unknown.
+        // Reserve quota before the provider call; failed calls may still incur costs.
         quota.reserve(orgId, properties.monthlyRequestLimit());
         LlmResult result;
         try {
@@ -88,7 +88,7 @@ public class AiService {
         } catch (RuntimeException e) {
             log.warn("AI request failed unexpectedly: {}", e.getClass().getSimpleName());
             store.saveFailed(actor, prompt, llm.model(), "The AI request failed");
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
                     "The AI request failed");
         }
         List<AiProposal> proposals = AiProposals.sanitize(result.actions(),
@@ -105,7 +105,7 @@ public class AiService {
         // Claim and execute in one transaction; record failures after rollback.
         try {
             transactions.executeWithoutResult(status -> {
-                store.decide(actor, actionId, AiActionStatus.APPROVED); // 409 if someone decided first
+                store.decide(actor, actionId, AiActionStatus.APPROVED);
                 TaskView task = tasks.create(actor, new TaskRequest(action.getProjectId(), action.getTitle(),
                         action.getDescription(), TaskStatus.TODO, action.getPriority(), null, action.getDueDate()));
                 store.finish(actor, actionId, AiActionStatus.EXECUTED, task.id(), null);
