@@ -22,12 +22,7 @@ export function Menu({
   const triggerRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const toggle = useCallback(() => {
-    if (!open) {
-      triggerRef.current = wrapper.current?.querySelector<HTMLElement>("[aria-haspopup='menu']") ?? null;
-    }
-    setOpen(!open);
-  }, [open]);
+  const toggle = useCallback(() => setOpen((value) => !value), []);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -36,6 +31,7 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
+    triggerRef.current = wrapper.current?.querySelector<HTMLElement>("[aria-haspopup='menu']") ?? null;
     const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? []);
     items()[0]?.focus();
     function onPointerDown(event: PointerEvent) {
@@ -51,7 +47,7 @@ export function Menu({
       const options = items();
       const index = options.findIndex((item) => item === document.activeElement);
       if (event.key === "Tab") {
-        setOpen(false);
+        close();
         return;
       }
       if (!options.length || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
