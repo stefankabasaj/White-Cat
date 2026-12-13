@@ -31,6 +31,17 @@ jobs:
       - run: mvn -B -Pcoverage verify
       - name: Verify coverage report exists
         run: test -s target/site/jacoco/jacoco.xml
+      - name: Stage verified backend package
+        run: |
+          mkdir -p ci-artifacts
+          cp target/white-cat-os-*.jar ci-artifacts/app.jar
+      - name: Upload verified backend package
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-backend-package
+          path: backend/ci-artifacts/app.jar
+          if-no-files-found: error
+          retention-days: 1
       - name: Upload backend test reports
         uses: actions/upload-artifact@v4
         if: always()
@@ -88,8 +99,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     needs: [backend, frontend]
+    env:
+      BACKEND_BUILD_TARGET: verified
     steps:
       - uses: actions/checkout@v4
+      - name: Download verified backend package
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-backend-package
+          path: backend/ci-artifacts
       - run: |
           cp .env.example .env
           sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-only-secret-ci-only-secret-ci-only-secret/' .env
@@ -99,7 +117,7 @@ jobs:
             sleep $((attempt * 15))
           done
       - name: Start the application
-        run: docker compose up -d --wait --wait-timeout 180
+        run: docker compose up -d --no-build --wait --wait-timeout 180
       - name: Check API and frontend
         run: |
           curl --fail --silent --show-error http://localhost:8080/actuator/health

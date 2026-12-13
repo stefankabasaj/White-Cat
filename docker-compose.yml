@@ -25,7 +25,9 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: ${BACKEND_BUILD_TARGET:-runtime}
     depends_on:
       postgres:
         condition: service_healthy
