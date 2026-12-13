@@ -152,6 +152,51 @@ describe("api client", () => {
     await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
   });
 
+  it("does not send a request when its signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(request("/api/thing", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh an aborted request that returns 401", async () => {
+    setSession(session("old"));
+    const controller = new AbortController();
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const pending = request("/api/thing", { signal: controller.signal });
+
+    controller.abort();
+    finish(json(401, {}));
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not replay an aborted request after a shared refresh", async () => {
+    setSession(session("old"));
+    const controller = new AbortController();
+    let finish!: (response: Response) => void;
+    let started!: () => void;
+    const refreshing = new Promise<void>((resolve) => { started = resolve; });
+    fetchMock.mockResolvedValueOnce(json(401, {}));
+    fetchMock.mockImplementationOnce(() => {
+      started();
+      return new Promise<Response>((resolve) => { finish = resolve; });
+    });
+    const pending = request("/api/thing", { signal: controller.signal });
+    await refreshing;
+    controller.abort();
+    finish(json(200, session("new")));
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
+    await request("/api/another");
+    expect(fetchMock.mock.calls[2]?.[1]?.headers.Authorization).toBe("Bearer new");
+  });
+
   it("shares a single refresh between concurrent 401s", async () => {
     setSession(session("old"));
     let refreshCalls = 0;

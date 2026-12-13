@@ -61,7 +61,7 @@ export function refreshSession(): Promise<AuthResponse | null> {
             method: "POST",
             headers: CSRF_HEADER,
             credentials: "same-origin",
-            redirect: "error",
+    redirect: "error",
             cache: "no-store",
           });
           if (sessionRevision !== revision) return null;
@@ -154,10 +154,12 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  options.signal?.throwIfAborted();
   const auth = options.auth ?? true;
   const originalScope = sessionScope;
   const originalRevision = scopeRevision;
   const ensureScope = () => {
+    options.signal?.throwIfAborted();
     if (auth && originalRevision !== scopeRevision) {
       throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
     }
@@ -165,6 +167,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const sentToken = accessToken;
   let response = await send(path, options, auth);
+  options.signal?.throwIfAborted();
   if (response.status === 401 && auth) {
     ensureScope();
     // A slower 401 can arrive after another request has already refreshed the token.
@@ -172,6 +175,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       response = await send(path, options, auth);
     } else {
       const refreshed = await refreshSession();
+      options.signal?.throwIfAborted();
       if (refreshed) {
         ensureScope();
         if (originalScope !== scopeOf(refreshed)) {
@@ -184,6 +188,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   // Do not surface error details from a workspace that is no longer active.
   if (!response.ok) {
     const error = await toApiError(response);
+    options.signal?.throwIfAborted();
     if (auth && originalRevision !== scopeRevision && response.status === 401 && sessionScope === null) {
       throw new ApiError(401, "UNAUTHENTICATED", "Your session has expired. Sign in again.");
     }
