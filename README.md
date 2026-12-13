@@ -100,7 +100,7 @@ The [dependency security scan](https://github.com/stefankabasaj/White-Cat/action
 
 ## Configuration
 
-See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. The AI workspace is optional. Set `ANTHROPIC_API_KEY` to enable the provider and use `AI_MODEL` to select the model. Other workspace features do not require an API key.
+See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. The AI workspace is optional. Set both `ANTHROPIC_API_KEY` and `AI_MODEL` to enable the provider. Choose a supported model ID from your provider account. Other workspace features do not require an API key.
 
 ## Repository structure
 

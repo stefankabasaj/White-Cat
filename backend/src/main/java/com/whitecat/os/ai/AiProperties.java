@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "app.ai")
 public record AiProperties(
         @DefaultValue("") String apiKey,
-        @DefaultValue("claude-sonnet-5-5") String model,
+        @DefaultValue("") String model,
         @DefaultValue("https://api.anthropic.com") String baseUrl,
         @DefaultValue("1024") int maxOutputTokens,
         /** Request limit per organization and UTC calendar month. */
@@ -16,6 +16,6 @@ public record AiProperties(
         @DefaultValue("PT45S") Duration timeout) {
 
     public boolean configured() {
-        return apiKey != null && !apiKey.isBlank();
+        return apiKey != null && !apiKey.isBlank() && model != null && !model.isBlank();
     }
 }
