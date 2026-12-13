@@ -12,13 +12,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Authenticates a request from its Bearer access token. An invalid or expired token simply leaves
- * the request unauthenticated; the security chain then answers 401.
- */
+/** Resolves a bearer token to a current organization member. */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final String PREFIX = "Bearer ";
+    private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
     private final PrincipalResolver principalResolver;
@@ -32,11 +29,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header != null && header.startsWith(PREFIX)
+        if (header != null && header.startsWith(BEARER_PREFIX)
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
-            String token = header.substring(PREFIX.length()).trim();
+            String token = header.substring(BEARER_PREFIX.length()).trim();
             jwtService.parse(token)
-                    .flatMap(parsed -> principalResolver.resolve(parsed.userId(), parsed.organizationId(), parsed.credentialVersion()))
+                    .flatMap(claims -> principalResolver.resolve(
+                            claims.userId(), claims.organizationId(), claims.credentialVersion()))
                     .ifPresent(user -> authenticate(request, user));
         }
         chain.doFilter(request, response);
