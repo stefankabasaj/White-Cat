@@ -106,6 +106,28 @@ describe("api client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects an in-flight privileged response after a role change", async () => {
+    setSession(session("owner"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const pending = request("/api/audit-log");
+    const downgraded = session("viewer");
+    downgraded.me.role = "VIEWER";
+    setSession(downgraded);
+    finish(json(200, { entries: ["privileged"] }));
+    await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  });
+
+  it("does not replay a mutation after refreshing into a different role", async () => {
+    setSession(session("owner"));
+    const downgraded = session("viewer");
+    downgraded.me.role = "VIEWER";
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(200, downgraded));
+    await expect(request("/api/companies", { method: "POST", body: { name: "Client" } }))
+      .rejects.toMatchObject({ code: "SESSION_CHANGED" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects an old response even after switching back to the original workspace", async () => {
     setSession(session("old"));
     let finish!: (response: Response) => void;

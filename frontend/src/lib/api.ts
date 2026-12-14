@@ -26,7 +26,7 @@ let sessionRevision = 0;
 let scopeRevision = 0;
 
 function scopeOf(session: AuthResponse | null): string | null {
-  return session ? `${session.me.user.id}:${session.me.organization.id}` : null;
+  return session ? `${session.me.user.id}:${session.me.organization.id}:${session.me.role}` : null;
 }
 const listeners = new Set<SessionListener>();
 
@@ -161,7 +161,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const ensureScope = () => {
     options.signal?.throwIfAborted();
     if (auth && originalRevision !== scopeRevision) {
-      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+      throw new ApiError(409, "SESSION_CHANGED", "Your workspace or permissions changed. Try again.");
     }
   };
 
@@ -179,7 +179,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       if (refreshed) {
         ensureScope();
         if (originalScope !== scopeOf(refreshed)) {
-          throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+          throw new ApiError(409, "SESSION_CHANGED", "Your workspace or permissions changed. Try again.");
         }
         response = await send(path, options, auth);
       }
