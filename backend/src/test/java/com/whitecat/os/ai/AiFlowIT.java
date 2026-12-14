@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -140,6 +141,27 @@ class AiFlowIT extends AbstractIntegrationTest {
         call(b, post("/api/ai/actions/" + actionId + "/reject"), null).andExpect(status().isNotFound());
         assertThat(read(call(b, get("/api/ai/requests"), null)).get("totalItems").asInt()).isZero();
         assertThat(read(call(a, get("/api/ai/requests"), null)).get("totalItems").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void roleRevokedDuringProviderCallPreventsSavingAndReturningAnswer() throws Exception {
+        Account owner = register();
+        String email = uniqueEmail();
+        Account member = acceptAsNewUser(invite(owner, email, "MEMBER"), email);
+
+        FakeLlmConfig.NEXT.set(() -> {
+            try {
+                call(owner, patch("/api/organization/members/" + member.userId()), Map.of("role", "VIEWER"))
+                        .andExpect(status().isOk());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return new LlmResult("Privileged response", List.of(), 100, 40);
+        });
+
+        call(member, post("/api/ai/requests"), Map.of("prompt", "Plan my work"))
+                .andExpect(status().isForbidden());
+        assertThat(read(call(owner, get("/api/ai/requests"), null)).get("totalItems").asInt()).isZero();
     }
 
     @Test

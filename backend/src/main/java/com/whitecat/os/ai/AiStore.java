@@ -6,8 +6,11 @@ import com.whitecat.os.audit.AuditService;
 import com.whitecat.os.common.ApiException;
 import com.whitecat.os.common.CurrentUser;
 import com.whitecat.os.common.PageResponse;
+import com.whitecat.os.common.Role;
 import com.whitecat.os.identity.User;
 import com.whitecat.os.identity.UserRepository;
+import com.whitecat.os.organization.MembershipRepository;
+import com.whitecat.os.organization.OrganizationRepository;
 import com.whitecat.os.project.Project;
 import com.whitecat.os.project.ProjectRepository;
 import java.time.Instant;
@@ -34,18 +37,24 @@ public class AiStore {
     private final ProjectRepository projects;
     private final UserRepository users;
     private final AuditService audit;
+    private final MembershipRepository memberships;
+    private final OrganizationRepository organizations;
 
     public AiStore(AiRequestRepository requests, AiActionRepository actions, ProjectRepository projects,
-                   UserRepository users, AuditService audit) {
+                   UserRepository users, AuditService audit, MembershipRepository memberships,
+                   OrganizationRepository organizations) {
         this.requests = requests;
         this.actions = actions;
         this.projects = projects;
         this.users = users;
         this.audit = audit;
+        this.memberships = memberships;
+        this.organizations = organizations;
     }
 
     @Transactional
     public void saveFailed(CurrentUser actor, String prompt, String model, String error) {
+        requireCurrentWriter(actor);
         requests.save(new AiRequest(actor.organizationId(), actor.userId(), prompt, null, AiRequestStatus.FAILED,
                 truncate(error, 300), model, 0, 0));
         audit.record(actor.organizationId(), actor.userId(), "ai.request_failed", "ai_request", null,
@@ -55,6 +64,7 @@ public class AiStore {
     @Transactional
     public AiRequestView saveCompleted(CurrentUser actor, String prompt, String model, LlmClient.LlmResult result,
                                        List<AiProposal> proposals) {
+        requireCurrentWriter(actor);
         AiRequest request = requests.save(new AiRequest(actor.organizationId(), actor.userId(), prompt,
                 result.reply(), AiRequestStatus.COMPLETED, null, model, result.inputTokens(), result.outputTokens()));
         List<AiAction> saved = new ArrayList<>();
@@ -143,6 +153,19 @@ public class AiStore {
                 a.getPriority(), a.getDueDate(), a.getReason(),
                 a.getDecidedBy() == null ? null : deciderNames.get(a.getDecidedBy()), a.getDecidedAt(),
                 a.getResultTaskId(), a.getError())).toList();
+    }
+
+    private void requireCurrentWriter(CurrentUser actor) {
+        // Do not hold these locks during the external AI call. Recheck immediately
+        // before committing or returning provider output to the caller.
+        organizations.lockMembershipChanges(actor.organizationId());
+        users.findForCredentialChange(actor.userId())
+                .filter(User::isEnabled)
+                .filter(user -> user.getCredentialVersion().equals(actor.credentialVersion()))
+                .orElseThrow(() -> ApiException.unauthorized("Session expired"));
+        memberships.findEnabledPrincipal(actor.userId(), actor.organizationId())
+                .filter(principal -> principal.atLeast(Role.MEMBER))
+                .orElseThrow(() -> ApiException.forbidden("Your AI workspace permissions changed"));
     }
 
     private static String truncate(String value, int max) {
