@@ -1,6 +1,10 @@
 package com.whitecat.os.security;
 
 import com.whitecat.os.common.CurrentUser;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.http.HttpStatus;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,10 +23,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final PrincipalResolver principalResolver;
+    private final ObjectMapper objectMapper;
 
-    public JwtAuthenticationFilter(JwtService jwtService, PrincipalResolver principalResolver) {
+    public JwtAuthenticationFilter(JwtService jwtService, PrincipalResolver principalResolver, ObjectMapper objectMapper) {
         this.jwtService = jwtService;
         this.principalResolver = principalResolver;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -32,10 +38,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith(BEARER_PREFIX)
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = header.substring(BEARER_PREFIX.length()).trim();
-            jwtService.parse(token)
-                    .flatMap(claims -> principalResolver.resolve(
-                            claims.userId(), claims.organizationId(), claims.credentialVersion()))
-                    .ifPresent(user -> authenticate(request, user));
+            try {
+                jwtService.parse(token)
+                        .flatMap(claims -> principalResolver.resolve(
+                                claims.userId(), claims.organizationId(), claims.credentialVersion()))
+                        .ifPresent(user -> authenticate(request, user));
+            } catch (DataAccessResourceFailureException | CannotCreateTransactionException ex) {
+                SecurityContextHolder.clearContext();
+                SecurityConfig.writeProblem(objectMapper, response, HttpStatus.SERVICE_UNAVAILABLE,
+                        "SERVICE_UNAVAILABLE", "Authentication is temporarily unavailable");
+                return;
+            }
         }
         chain.doFilter(request, response);
     }

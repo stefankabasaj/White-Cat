@@ -61,7 +61,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService, principalResolver),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, principalResolver, objectMapper),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -84,7 +84,7 @@ public class SecurityConfig {
         return source;
     }
 
-    private static void writeProblem(ObjectMapper mapper, HttpServletResponse response, HttpStatus status,
+    static void writeProblem(ObjectMapper mapper, HttpServletResponse response, HttpStatus status,
                                      String code, String detail) throws IOException {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", status.getReasonPhrase());
