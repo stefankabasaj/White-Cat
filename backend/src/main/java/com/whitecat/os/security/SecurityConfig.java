@@ -2,6 +2,7 @@ package com.whitecat.os.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.whitecat.os.config.AppProperties;
+import com.whitecat.os.common.RequestIdFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -78,6 +79,7 @@ public class SecurityConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
         config.setAllowCredentials(true);
+        config.setExposedHeaders(List.of(RequestIdFilter.HEADER));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
@@ -91,6 +93,10 @@ public class SecurityConfig {
         body.put("status", status.value());
         body.put("detail", detail);
         body.put("code", code);
+        String requestId = RequestIdFilter.currentId();
+        if (requestId != null) {
+            body.put("requestId", requestId);
+        }
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         mapper.writeValue(response.getOutputStream(), body);

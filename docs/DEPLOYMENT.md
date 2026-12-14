@@ -73,3 +73,7 @@ Set JAVA_GC_LOGGING to a JVM unified logging option, e.g. -Xlog:gc*,safepoint:st
 ## Performance quality gate
 
 The full-stack CI now enforces initial absolute budgets: all 120 burst reads must pass, burst p95 <= 750 ms, sustained p95 <= 250 ms, at least 15 successful reads/second over the configured 15–300 second test, zero request errors, stable containers, and a successful restore report. These intentionally generous thresholds catch severe regressions on shared runners; they are not production SLOs or relative baseline comparisons. The release workflow depends on the same CI. A JSON gate report records failed checks without request data. Tighten budgets only after collecting repeated measurements and use representative production-like workloads for capacity planning.
+
+## Request correlation
+
+White Cat generates a fresh server-owned X-Request-Id for each backend request, ignoring caller-provided identifiers. The ID is returned in the response header and supported RFC 7807 error responses, and is available in the request's logging context. CORS exposes the header to permitted origins. This enables support to correlate a failure with backend logs without logging request bodies or tokens. It is not full distributed tracing, and IDs are not propagated through asynchronous jobs or external AI calls. Preserve the header through trusted reverse proxies.

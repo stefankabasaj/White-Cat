@@ -87,6 +87,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
         pd.setTitle(status.getReasonPhrase());
         pd.setProperty("code", code);
+        String requestId = RequestIdFilter.currentId();
+        if (requestId != null) {
+            pd.setProperty("requestId", requestId);
+        }
         if (errors != null) {
             pd.setProperty("errors", errors);
         }

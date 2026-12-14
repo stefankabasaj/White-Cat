@@ -87,3 +87,7 @@ springdoc:
     enabled: ${OPENAPI_ENABLED:false}
   swagger-ui:
     enabled: ${OPENAPI_ENABLED:false}
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
