@@ -51,3 +51,5 @@ Refresh credentials are hashed at rest and delivered in an HttpOnly cookie. Pass
 Payment processing, invoice PDF/email export, tax and recurring invoicing, configurable pipelines, import/export, attachments, milestones, time tracking, additional automation triggers and AI action types are not implemented.
 
 Run the CI checks before deployment. Complete browser coverage, live provider verification, security review and production operational checks before handling customer data. See [deployment checklist](DEPLOYMENT.md).
+
+Dashboard reporting consolidates related counts and signals into five SQL statements per summary, preserving tenant filters and a repeatable-read snapshot. The reduction in round trips is structural; production latency has not been benchmarked.
