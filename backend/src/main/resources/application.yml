@@ -60,6 +60,7 @@ app:
     api-key: ${ANTHROPIC_API_KEY:}        # API key and model are both required
     model: ${AI_MODEL:}
     monthly-request-limit: ${AI_MONTHLY_REQUEST_LIMIT:200}
+    max-concurrent-requests: ${AI_MAX_CONCURRENT_REQUESTS:4}
 
   automations:
     scheduler-enabled: ${AUTOMATIONS_SCHEDULER_ENABLED:true}

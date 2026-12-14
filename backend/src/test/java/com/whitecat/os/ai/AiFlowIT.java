@@ -19,10 +19,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 @Import(FakeLlmConfig.class)
 class AiFlowIT extends AbstractIntegrationTest {
+
+    @Autowired AiConcurrencyLimiter limiter;
 
     private String createProject(Account who, String name) throws Exception {
         return read(call(who, post("/api/projects"), Map.of("name", name, "status", "ACTIVE"))
@@ -223,6 +226,26 @@ class AiFlowIT extends AbstractIntegrationTest {
         call(a, post("/api/ai/requests"), Map.of("prompt", "x".repeat(4001))).andExpect(status().isBadRequest());
 
         assertThat(FakeLlmConfig.CALLS.get()).isEqualTo(before);
+    }
+
+    @Test
+    void saturatedAiDoesNotConsumeQuotaOrCallProvider() throws Exception {
+        Account account = register();
+        int calls = FakeLlmConfig.CALLS.get();
+        limiter.execute(() -> limiter.execute(() -> limiter.execute(() -> limiter.execute(() -> {
+            try {
+                call(account, post("/api/ai/requests"), Map.of("prompt", "Plan"))
+                        .andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.code").value("AI_BUSY"));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return null;
+        }))));
+        assertThat(FakeLlmConfig.CALLS.get()).isEqualTo(calls);
+        assertThat(read(call(account, get("/api/ai/status"), null)).get("usedThisMonth").asLong()).isZero();
+        answer("Recovered");
+        assertThat(ask(account, "Plan").get("reply").asText()).isEqualTo("Recovered");
     }
 
     @Test

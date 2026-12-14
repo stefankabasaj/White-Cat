@@ -39,10 +39,12 @@ public class AiService {
     private final AuditService audit;
     private final TransactionTemplate transactions;
     private final AiRequestQuota quota;
+    private final AiConcurrencyLimiter limiter;
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
-                     AuditService audit, TransactionTemplate transactions, AiRequestQuota quota) {
+                     AuditService audit, TransactionTemplate transactions, AiRequestQuota quota,
+                     AiConcurrencyLimiter limiter) {
         this.llm = llm;
         this.properties = properties;
         this.store = store;
@@ -53,6 +55,7 @@ public class AiService {
         this.audit = audit;
         this.transactions = transactions;
         this.quota = quota;
+        this.limiter = limiter;
     }
 
     public AiStatus status(UUID organizationId) {
@@ -65,7 +68,6 @@ public class AiService {
     }
 
     public AiRequestView ask(CurrentUser actor, String rawPrompt) {
-        UUID orgId = actor.organizationId();
         String prompt = rawPrompt == null ? "" : rawPrompt.strip();
         if (prompt.isEmpty()) {
             throw ApiException.badRequest("EMPTY_PROMPT", "Write a request first");
@@ -74,6 +76,11 @@ public class AiService {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
+        return limiter.execute(() -> completeRequest(actor, prompt));
+    }
+
+    private AiRequestView completeRequest(CurrentUser actor, String prompt) {
+        UUID orgId = actor.organizationId();
         String organizationContext = context.build(orgId, organizations.get(orgId).getCurrency());
         String providerPrompt = organizationContext + "\n\nRequest:\n" + prompt;
 
