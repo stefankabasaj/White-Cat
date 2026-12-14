@@ -17,6 +17,19 @@ import org.springframework.http.MediaType;
 class RolesAndInvitationsIT extends AbstractIntegrationTest {
 
     @Test
+    void organizationCurrencyMustBeRecognized() throws Exception {
+        Account owner = register();
+
+        call(owner, patch("/api/organization"), Map.of("name", "Example", "currency", "ZZZ"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CURRENCY"));
+
+        call(owner, patch("/api/organization"), Map.of("name", "Example", "currency", "EUR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currency").value("EUR"));
+    }
+
+    @Test
     void invitedViewerCanReadButNotWrite() throws Exception {
         Account owner = register();
         String email = uniqueEmail();

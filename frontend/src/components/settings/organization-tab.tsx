@@ -49,7 +49,7 @@ export function OrganizationTab() {
         <Field label="Name" required error={errors.name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!editable} invalid={!!errors.name} />
         </Field>
-        <Field label="Currency" hint="3-letter ISO code used to display money, e.g. USD or EUR." error={errors.currency}>
+        <Field label="Currency" hint="Use an ISO currency code such as USD or EUR. Changing it does not convert existing amounts." error={errors.currency}>
           <Input value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={!editable} maxLength={3} invalid={!!errors.currency} />
         </Field>
         <Field label="Workspace URL name">
