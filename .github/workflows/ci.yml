@@ -13,6 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  recovery-fixture:
+    name: PostgreSQL recovery regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check backup and restore fixture
+        run: bash scripts/test-restore-fixture.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-fixture-report
+          path: test-results/restore-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
