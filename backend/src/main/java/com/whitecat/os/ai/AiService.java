@@ -40,11 +40,12 @@ public class AiService {
     private final TransactionTemplate transactions;
     private final AiRequestQuota quota;
     private final AiConcurrencyLimiter limiter;
+    private final AiProviderCircuit circuit;
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
                      AuditService audit, TransactionTemplate transactions, AiRequestQuota quota,
-                     AiConcurrencyLimiter limiter) {
+                     AiConcurrencyLimiter limiter, AiProviderCircuit circuit) {
         this.llm = llm;
         this.properties = properties;
         this.store = store;
@@ -56,6 +57,7 @@ public class AiService {
         this.transactions = transactions;
         this.quota = quota;
         this.limiter = limiter;
+        this.circuit = circuit;
     }
 
     public AiStatus status(UUID organizationId) {
@@ -76,7 +78,7 @@ public class AiService {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
-        return limiter.execute(() -> completeRequest(actor, prompt));
+        return limiter.execute(() -> circuit.execute(() -> completeRequest(actor, prompt)));
     }
 
     private AiRequestView completeRequest(CurrentUser actor, String prompt) {
