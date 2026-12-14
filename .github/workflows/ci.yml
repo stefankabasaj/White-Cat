@@ -174,11 +174,15 @@ jobs:
         run: |
           docker compose stop backend
           bash scripts/verify-restore.sh --disposable
+      - name: Enforce performance and recovery budgets
+        run: python scripts/quality_gate.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: restore-verification-report
-          path: test-results/restore-report.json
+          path: |
+            test-results/restore-report.json
+            test-results/quality-gate-report.json
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-artifact@v4
