@@ -15,10 +15,11 @@ RUN apt-get update \
 WORKDIR /app
 USER app
 EXPOSE 8080
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=65.0 -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_GC_LOGGING=""
 HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=5 \
     CMD curl -fsS http://localhost:8080/actuator/health || exit 1
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS $JAVA_GC_LOGGING -jar app.jar"]
 
 # CI packages the exact artifact that passed backend verification.
 FROM runtime-base AS verified

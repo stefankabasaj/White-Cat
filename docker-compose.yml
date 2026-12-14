@@ -25,6 +25,7 @@ services:
       retries: 10
 
   backend:
+    mem_limit: ${APP_MEMORY_LIMIT:-1536m}
     build:
       context: ./backend
       target: ${BACKEND_BUILD_TARGET:-runtime}
@@ -34,6 +35,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      JAVA_GC_LOGGING: ${JAVA_GC_LOGGING:-}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-whitecat}
       DATABASE_USERNAME: ${POSTGRES_USER:-whitecat}
