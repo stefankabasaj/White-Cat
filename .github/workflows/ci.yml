@@ -53,11 +53,14 @@ jobs:
         run: |
           mkdir -p ci-artifacts
           cp target/white-cat-os-*.jar ci-artifacts/app.jar
+          (cd ci-artifacts && sha256sum app.jar > app.jar.sha256)
       - name: Upload verified backend package
         uses: actions/upload-artifact@v4
         with:
           name: verified-backend-package
-          path: backend/ci-artifacts/app.jar
+          path: |
+            backend/ci-artifacts/app.jar
+            backend/ci-artifacts/app.jar.sha256
           if-no-files-found: error
           retention-days: 1
       - name: Upload backend test reports
@@ -126,6 +129,8 @@ jobs:
         with:
           name: verified-backend-package
           path: backend/ci-artifacts
+      - name: Verify downloaded backend package
+        run: cd backend/ci-artifacts && sha256sum -c app.jar.sha256
       - run: |
           cp .env.example .env
           sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-only-secret-ci-only-secret-ci-only-secret/' .env
