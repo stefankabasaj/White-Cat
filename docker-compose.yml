@@ -38,6 +38,9 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-whitecat}
       DATABASE_USERNAME: ${POSTGRES_USER:-whitecat}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_POOL_MIN: ${DB_POOL_MIN:-2}
+      DB_POOL_TIMEOUT_MS: ${DB_POOL_TIMEOUT_MS:-5000}
       REDIS_HOST: redis
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -base64 48)}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}

@@ -5,6 +5,11 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/whitecat}
     username: ${DATABASE_USERNAME:whitecat}
     password: ${DATABASE_PASSWORD:whitecat}
+    hikari:
+      pool-name: WhiteCatHikariPool
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: ${DB_POOL_MIN:2}
+      connection-timeout: ${DB_POOL_TIMEOUT_MS:5000}
   jpa:
     open-in-view: false
     hibernate:
@@ -26,6 +31,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: 2s
+      connect-timeout: 2s
 
 server:
   port: 8080
