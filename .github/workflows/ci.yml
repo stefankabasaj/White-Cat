@@ -133,8 +133,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Test endurance report helpers
-        run: python -m unittest discover -s scripts -p test_endurance.py
+      - name: Test smoke and recovery helpers
+        run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Concurrent local API smoke test
         run: python scripts/load_smoke.py
       - uses: actions/upload-artifact@v4
