@@ -148,6 +148,17 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Browser smoke test
         run: python scripts/browser_smoke.py
+      - name: Verify PostgreSQL restore
+        run: |
+          docker compose stop backend
+          bash scripts/verify-restore.sh --disposable
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restore-verification-report
+          path: test-results/restore-report.json
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

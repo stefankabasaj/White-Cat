@@ -47,3 +47,9 @@ The AI circuit opens after three consecutive upstream errors by default (AI_CIRC
 V16 adds a PostgreSQL admission window per organization, shared across backend replicas (AI_REQUESTS_PER_MINUTE, default 12 per 60-second window). Rate rejection returns 429 / AI_RATE_LIMIT and rolls back the monthly quota increment. One row per organization is reused; this is a fixed window anchored to the first admitted request, not a sliding-window limit. Stop old API instances before upgrading so they cannot bypass the new admission check.
 
 Authentication database outages fail closed with a structured HTTP 503 response, rather than being mistaken for an invalid session. Database resource and transaction acquisition failures in controllers also map to 503 without leaking infrastructure details. Clients should retry safe reads with backoff, not automatically repeat arbitrary mutations.
+
+## Automated restore verification
+
+CI stops application writers after creating representative synthetic records, takes a custom-format PostgreSQL dump, and restores into a newly created database on the disposable PostgreSQL instance. The check compares row counts and deterministic hashes of all application tables (including Flyway history), plus constraints and index definitions. It also detects source changes during verification. The temporary database and private dump files are removed; only a summary containing elapsed time and table count is uploaded. Never run the fixture verifier against production data. It deliberately uses whole-table aggregation suitable only for small fixtures.
+
+For production, use encrypted off-host backups, access-controlled retention, monitored backup freshness, and recovery drills on an independent instance. Document and measure RPO and RTO, verify roles and grants separately, and exercise point-in-time recovery with WAL archiving if required. The CI check is not a production backup schedule or a full infrastructure recovery drill.
