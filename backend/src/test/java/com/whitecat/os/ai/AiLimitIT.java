@@ -36,7 +36,7 @@ class AiLimitIT extends AbstractIntegrationTest {
     @Test
     void separateQuotaInstancesShareTheSameAtomicAllowance() throws Exception {
         Account account = register();
-        AiRequestQuota secondInstance = new AiRequestQuota(jdbc);
+        AiRequestQuota secondInstance = new AiRequestQuota(jdbc, 12);
         CountDownLatch start = new CountDownLatch(1);
         try (var workers = Executors.newFixedThreadPool(6)) {
             var attempts = IntStream.range(0, 6).mapToObj(i -> workers.submit(() -> {
@@ -59,6 +59,30 @@ class AiLimitIT extends AbstractIntegrationTest {
         assertThat(secondInstance.usedThisMonth(account.organizationId())).isEqualTo(2);
         Account other = register();
         assertThat(quota.usedThisMonth(other.organizationId())).isZero();
+    }
+
+    @Test
+    void sharedShortWindowRejectionRollsBackMonthlyUsageAndRecovers() throws Exception {
+        Account account = register();
+        jdbc.update("""
+                insert into ai_admission_rate (organization_id, window_start, requests)
+                values (:org, statement_timestamp(), 12)
+                """, Map.of("org", account.organizationId()));
+        int calls = FakeLlmConfig.CALLS.get();
+        call(account, post("/api/ai/requests"), Map.of("prompt", "Rate limited"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("AI_RATE_LIMIT"));
+        assertThat(quota.usedThisMonth(account.organizationId())).isZero();
+        assertThat(FakeLlmConfig.CALLS.get()).isEqualTo(calls);
+
+        jdbc.update("""
+                update ai_admission_rate set window_start = statement_timestamp() - interval '61 seconds'
+                where organization_id = :org
+                """, Map.of("org", account.organizationId()));
+        FakeLlmConfig.NEXT.set(() -> new LlmResult("Recovered", List.of(), 1, 1));
+        call(account, post("/api/ai/requests"), Map.of("prompt", "Retry"))
+                .andExpect(status().isCreated());
+        assertThat(quota.usedThisMonth(account.organizationId())).isEqualTo(1);
     }
 
     @Test

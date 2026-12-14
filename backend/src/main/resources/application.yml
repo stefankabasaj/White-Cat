@@ -60,6 +60,7 @@ app:
     api-key: ${ANTHROPIC_API_KEY:}        # API key and model are both required
     model: ${AI_MODEL:}
     monthly-request-limit: ${AI_MONTHLY_REQUEST_LIMIT:200}
+    requests-per-minute: ${AI_REQUESTS_PER_MINUTE:12}
     max-concurrent-requests: ${AI_MAX_CONCURRENT_REQUESTS:4}
     circuit-failure-threshold: ${AI_CIRCUIT_FAILURE_THRESHOLD:3}
     circuit-cooldown: ${AI_CIRCUIT_COOLDOWN:30s}
