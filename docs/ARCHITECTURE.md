@@ -68,7 +68,7 @@ This is the proposed-task path; ordinary AI responses do not require approval. T
 | Create a task from an AI suggestion | Explicit approval and authorization check | Approval does not replace access control |
 | Run an overdue-invoice automation | Unique claim for each rule and invoice | Broader concurrency and capacity testing remains outstanding |
 
-See the [development status](STATUS.md) for the recorded tests and known limitations.
+For the implementation, start with [MembershipPrincipalResolver](../backend/src/main/java/com/whitecat/os/auth/MembershipPrincipalResolver.java), [InvoiceService](../backend/src/main/java/com/whitecat/os/finance/InvoiceService.java) and [AutomationService](../backend/src/main/java/com/whitecat/os/automation/AutomationService.java). See the [development status](STATUS.md) for recorded tests and known limitations.
 
 ## Tenant isolation
 
