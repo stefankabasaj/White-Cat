@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml)
 
-White Cat OS is a business management application for agencies and consultancies. Teams manage clients, projects, invoices and recurring follow-ups in a shared workspace. Each organization has its own records, members and permissions. AI-proposed tasks require approval before they are created.
+White Cat OS brings client records, project work and invoicing into one workspace for agencies and consultancies. Teams can follow a deal from the sales pipeline, assign project tasks and track unpaid invoices. Each organization has its own data, members and permissions.
 
 [Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 
@@ -27,13 +27,13 @@ Java 21, Spring Boot 4.1, PostgreSQL 16, Flyway, Spring Security, Next.js 16, Ty
 - **Authentication:** short-lived access tokens, hashed rotating refresh tokens in HttpOnly cookies, database-backed membership checks, credential-version revocation after password changes and optional Redis login throttling.
 - **AI with approval:** an LLM provider interface separates model integration from application logic. Proposed tasks require user approval before creation. PostgreSQL tracks monthly request admissions across API instances.
 - **Consistency:** invoice, task and deal mutations use row locks; automation claims and eligibility checks prevent duplicate follow-up tasks for a rule and invoice.
-- **Deployment:** a modular monolith keeps domain boundaries explicit without introducing distributed transaction overhead.
+- **Application structure:** the backend is a modular monolith, with CRM, projects, finance and administration in one deployable API.
 
 The [architecture guide](docs/ARCHITECTURE.md) includes runtime and AI approval diagrams, with notes on the decisions and their limits.
 
 ## Getting started
 
-There is no public hosted demo documented here. The Compose setup provides a local workspace for review without real customer data.
+Use Docker Compose to try the application locally. This repository does not document a public hosted demo.
 
 Requirements: JDK 21, Node.js 22+, Docker and Docker Compose. Maven is provided through the wrapper.
 
