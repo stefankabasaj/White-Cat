@@ -6,7 +6,7 @@
 
 White Cat OS uses a modular Spring Boot backend, PostgreSQL and a Next.js frontend. The backend is organized by domain under `com.whitecat.os`: identity, organization, auth, billing, audit, CRM, projects, finance, dashboard, AI, automation and demo data. Security, configuration and common utilities support these modules.
 
-A single deployment keeps transactions and operations manageable while package boundaries separate domain responsibilities.
+The backend runs as one process. Domain modules share PostgreSQL transactions where needed, without requiring separate service deployments.
 
 | Interface or event | Implementation | Responsibility |
 |---|---|---|
@@ -57,6 +57,18 @@ sequenceDiagram
 ```
 
 This is the proposed-task path; ordinary AI responses do not require approval. The approval step is a business control, not a substitute for authorization or provider privacy review.
+
+## Workspace boundaries in practice
+
+| Operation | Control | Remaining limitation |
+| --- | --- | --- |
+| Read or change a client record | Tenant-scoped queries and membership checks | No database row-level security |
+| Change an invoice | Transaction and invoice row lock | No optimistic version supplied by the client |
+| Ask the AI workspace a question | Scoped context and monthly request allowance | Live provider behavior and privacy review remain outstanding |
+| Create a task from an AI suggestion | Explicit approval and authorization check | Approval does not replace access control |
+| Run an overdue-invoice automation | Unique claim for each rule and invoice | Broader concurrency and capacity testing remains outstanding |
+
+See the [development status](STATUS.md) for the recorded tests and known limitations.
 
 ## Tenant isolation
 
