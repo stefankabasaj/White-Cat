@@ -47,11 +47,17 @@ export function setSession(session: AuthResponse | null): void {
 }
 
 let inflightRefresh: Promise<AuthResponse | null> | null = null;
+let inflightRefreshRevision = -1;
 
 /** Concurrent callers share the same refresh request. */
 export function refreshSession(): Promise<AuthResponse | null> {
+  const revision = sessionRevision;
+  if (inflightRefresh && inflightRefreshRevision !== revision) {
+    // Wait for the previous cookie rotation to finish, then refresh the current session.
+    return inflightRefresh.then(() => sessionRevision === revision ? refreshSession() : null);
+  }
   if (!inflightRefresh) {
-    const revision = sessionRevision;
+    inflightRefreshRevision = revision;
     inflightRefresh = (async () => {
       try {
         // Another tab may have rotated the cookie. Retry once.
