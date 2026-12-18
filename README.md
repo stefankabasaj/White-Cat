@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml)
 
-White Cat OS brings client records, project work and invoicing into one workspace for agencies and consultancies. Teams can follow a deal from the sales pipeline, assign project tasks and track unpaid invoices. Each organization has its own data, members and permissions.
+White Cat OS is a multi-tenant CRM, project management and invoicing application for agencies and consultancies. Teams can follow a deal from the sales pipeline, assign project tasks and track unpaid invoices. Each organization has its own data, members and permissions.
 
 [Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 

@@ -189,9 +189,9 @@ function DashboardBody({ data }: { data: DashboardSummary }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Needs attention" description="Items to review" />
+          <CardHeader title="Needs attention" description="Operational alerts" />
           {data.signals.length === 0 ? (
-            <p className="px-4 py-6 text-[13px] text-fg-subtle">Nothing needs attention right now.</p>
+            <p className="px-4 py-6 text-[13px] text-fg-subtle">No operational alerts.</p>
           ) : (
             <ul className="divide-y divide-border">
               {data.signals.map((signal) => (
