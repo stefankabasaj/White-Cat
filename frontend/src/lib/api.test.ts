@@ -271,6 +271,23 @@ describe("api client", () => {
     expect(fetchMock.mock.calls[1]?.[1]?.headers.Authorization).toBe("Bearer replacement");
   });
 
+  it("refreshes the current session after an obsolete refresh finishes", async () => {
+    setSession(session("old"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const obsolete = refreshSession();
+    setSession(session("replacement"));
+    fetchMock.mockResolvedValueOnce(json(200, session("fresh")));
+    const current = refreshSession();
+    const concurrent = refreshSession();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    finish(json(200, session("stale")));
+    await expect(obsolete).resolves.toBeNull();
+    await expect(current).resolves.toEqual(session("fresh"));
+    await expect(concurrent).resolves.toEqual(session("fresh"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("retries the refresh once when another tab won the rotation race", async () => {
     setSession(session("old"));
     fetchMock
