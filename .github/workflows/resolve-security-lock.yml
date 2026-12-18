@@ -20,8 +20,9 @@ jobs:
           node-version: '22'
       - name: Update affected transitive dependencies
         run: |
-          npm update vite semver --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const fs=require("fs"), p=require("./package.json"); p.overrides={...p.overrides,"semver@6":"6.3.2","semver@7":"7.8.6","vite@8":"8.3.7"}; fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           node -e 'const p=require("./package-lock.json").packages; for(const [k,v] of Object.entries(p)) if(/\/(vite|semver)$/.test(k)) console.log(k,v.version)'
-          git diff -- package-lock.json
+          node -e 'const cp=require("child_process"), old=JSON.parse(cp.execSync("git show HEAD:frontend/package-lock.json")), next=require("./package-lock.json"); const changes={}; for(const k of new Set([...Object.keys(old.packages),...Object.keys(next.packages)])) if(JSON.stringify(old.packages[k])!==JSON.stringify(next.packages[k])) changes[k]=next.packages[k]??null; console.log("LOCK_PATCH "+JSON.stringify(changes))'
       - name: Verify reproducible install
         run: npm ci --ignore-scripts --no-audit --no-fund
