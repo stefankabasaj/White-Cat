@@ -12,7 +12,7 @@ Start the local Compose stack using the [README](../README.md#getting-started). 
 | --- | --- | --- |
 | How does the API know which organization a request belongs to? | [MembershipPrincipalResolver](../backend/src/main/java/com/whitecat/os/auth/MembershipPrincipalResolver.java), [database model](DATABASE.md) | Current membership is checked against the database; tenant-scoped queries and composite foreign keys constrain access. PostgreSQL row-level security is not implemented. |
 | How are concurrent invoice updates handled? | [InvoiceService](../backend/src/main/java/com/whitecat/os/finance/InvoiceService.java) | Row locks serialize mutations. Clients do not supply optimistic version checks. |
-| How does an overdue invoice become a task without repeated follow-ups? | [AutomationService](../backend/src/main/java/com/whitecat/os/automation/AutomationService.java) | A unique rule/invoice claim and locked eligibility checks prevent duplicate tasks for the same pair. Broader load testing is outstanding. |
+| How does an overdue invoice become a task without repeated follow-ups? | [AutomationEngine](../backend/src/main/java/com/whitecat/os/automation/AutomationEngine.java) | A unique rule/invoice claim and locked eligibility checks prevent duplicate tasks for the same pair. Broader load testing is outstanding. |
 | Can the AI workspace change business data without approval? | [AI approval sequence](ARCHITECTURE.md#tenant-boundary-and-ai-approval) | Proposed tasks require approval and authorization. Provider privacy and live integration checks remain outstanding. |
 
 ## Review the test evidence
