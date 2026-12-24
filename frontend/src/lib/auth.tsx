@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let previousScope: string | null = null;
     const unsubscribe = onSessionChange((session) => {
       if (session) {
-        const scope = `${session.me.user.id}:${session.me.organization.id}`;
+        const scope = `${session.me.user.id}:${session.me.organization.id}:${session.me.role}`;
         if (previousScope !== null && previousScope !== scope) queryClient.clear();
         previousScope = scope;
         setState({ status: "authenticated", me: session.me });

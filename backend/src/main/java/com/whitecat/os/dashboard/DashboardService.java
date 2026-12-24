@@ -31,26 +31,35 @@ public class DashboardService {
                                                and d.closed_at < date_trunc('month', now())), 0) as won_last_month,
               count(*) filter (where s.kind = 'WON' and d.closed_at >= now() - interval '90 days') as won_90,
               count(*) filter (where s.kind = 'LOST' and d.closed_at >= now() - interval '90 days') as lost_90,
-              avg(d.amount) filter (where s.kind = 'WON' and d.closed_at >= now() - interval '90 days') as avg_won_90
+              avg(d.amount) filter (where s.kind = 'WON' and d.closed_at >= now() - interval '90 days') as avg_won_90,
+              count(*) as deals,
+              count(*) filter (where s.kind = 'OPEN' and d.expected_close_date < current_date) as overdue,
+              count(*) filter (where s.kind = 'OPEN' and d.expected_close_date between current_date and current_date + 7) as closing_soon,
+              count(*) filter (where s.kind = 'OPEN' and d.updated_at < now() - interval '14 days') as stalled
             from deals d
             join pipeline_stages s on s.organization_id = d.organization_id and s.id = d.stage_id
             where d.organization_id = :org
             """;
 
     private static final String COUNTS_SQL = """
-            select
-              (select count(*) from companies where organization_id = :org and type = 'CLIENT') as clients,
-              (select count(*) from companies where organization_id = :org and type = 'PROSPECT') as prospects,
+            select c.*, p.*, t.*, i.*,
               (select count(*) from contacts where organization_id = :org) as contacts,
               (select count(*) from memberships where organization_id = :org) as members,
               (select count(*) from invitations where organization_id = :org and accepted_at is null
-                  and revoked_at is null and expires_at > now()) as pending_invitations,
-              (select count(*) from companies where organization_id = :org) as companies,
-              (select count(*) from deals where organization_id = :org) as deals,
-              (select count(*) from projects where organization_id = :org) as projects,
-              (select count(*) from projects where organization_id = :org and status = 'ACTIVE') as active_projects,
-              (select count(*) from tasks where organization_id = :org and status <> 'DONE') as open_tasks,
-              (select count(*) from invoices where organization_id = :org) as invoices
+                  and revoked_at is null and expires_at > now()) as pending_invitations
+            from (select count(*) as companies,
+                         count(*) filter (where type = 'CLIENT') as clients,
+                         count(*) filter (where type = 'PROSPECT') as prospects
+                  from companies where organization_id = :org) c
+            cross join (select count(*) as projects, count(*) filter (where status = 'ACTIVE') as active_projects
+                        from projects where organization_id = :org) p
+            cross join (select count(*) filter (where status <> 'DONE') as open_tasks,
+                               count(*) filter (where status <> 'DONE' and due_date < current_date) as overdue_tasks,
+                               count(*) filter (where status <> 'DONE' and due_date between current_date and current_date + 3) as due_soon_tasks
+                        from tasks where organization_id = :org) t
+            cross join (select count(*) as invoices,
+                               count(*) filter (where status = 'SENT' and due_date < current_date) as overdue_invoices
+                        from invoices where organization_id = :org) i
             """;
 
     private static final String PIPELINE_SQL = """
@@ -75,37 +84,17 @@ public class DashboardService {
             order by m.month_start
             """;
 
-    private static final String SIGNALS_SQL = """
-            select
-              count(*) filter (where s.kind = 'OPEN' and d.expected_close_date < current_date) as overdue,
-              count(*) filter (where s.kind = 'OPEN' and d.expected_close_date between current_date and current_date + 7) as closing_soon,
-              count(*) filter (where s.kind = 'OPEN' and d.updated_at < now() - interval '14 days') as stalled
-            from deals d
-            join pipeline_stages s on s.organization_id = d.organization_id and s.id = d.stage_id
-            where d.organization_id = :org
-            """;
-
-    private static final String TASK_SIGNALS_SQL = """
-            select
-              count(*) filter (where status <> 'DONE' and due_date < current_date) as overdue_tasks,
-              count(*) filter (where status <> 'DONE' and due_date between current_date and current_date + 3) as due_soon_tasks
-            from tasks
-            where organization_id = :org
-            """;
-
-    private static final String INVOICE_SIGNALS_SQL = """
-            select count(*) as overdue_invoices
-            from invoices
-            where organization_id = :org and status = 'SENT' and due_date < current_date
-            """;
-
     private static final String ACTIVITY_SQL = """
             select a.action, a.summary, u.full_name, a.created_at
             from audit_log a left join users u on u.id = a.actor_id
             where a.organization_id = :org
-            order by a.created_at desc
+            order by a.created_at desc, a.id
             limit 8
             """;
+
+    private record DealStats(Kpis kpis, long deals, long overdue, long closingSoon, long stalled) {}
+    private record WorkspaceStats(Counts counts, long companies, long projects, long invoices,
+                                  long overdueTasks, long dueSoonTasks, long overdueInvoices) {}
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -117,25 +106,25 @@ public class DashboardService {
     public DashboardSummary summary(UUID organizationId, String currency) {
         MapSqlParameterSource params = new MapSqlParameterSource("org", organizationId);
 
-        Kpis kpis = jdbc.queryForObject(KPI_SQL, params, (rs, i) -> {
+        DealStats dealStats = jdbc.queryForObject(KPI_SQL, params, (rs, i) -> {
             long won90 = rs.getLong("won_90");
             long lost90 = rs.getLong("lost_90");
             Double winRate = (won90 + lost90) == 0 ? null : (double) won90 / (won90 + lost90);
             BigDecimal avg = rs.getBigDecimal("avg_won_90");
-            return new Kpis(rs.getBigDecimal("open_value"), rs.getLong("open_deals"),
+            Kpis kpis = new Kpis(rs.getBigDecimal("open_value"), rs.getLong("open_deals"),
                     rs.getBigDecimal("won_this_month"), rs.getBigDecimal("won_last_month"), winRate,
                     avg == null ? null : avg.setScale(2, RoundingMode.HALF_UP));
+            return new DealStats(kpis, rs.getLong("deals"), rs.getLong("overdue"),
+                    rs.getLong("closing_soon"), rs.getLong("stalled"));
         });
 
-        long[] totals = new long[4]; // companies, deals, projects, invoices
-        Counts counts = jdbc.queryForObject(COUNTS_SQL, params, (rs, i) -> {
-            totals[0] = rs.getLong("companies");
-            totals[1] = rs.getLong("deals");
-            totals[2] = rs.getLong("projects");
-            totals[3] = rs.getLong("invoices");
-            return new Counts(rs.getLong("clients"), rs.getLong("prospects"), rs.getLong("contacts"),
+        WorkspaceStats workspace = jdbc.queryForObject(COUNTS_SQL, params, (rs, i) -> {
+            Counts counts = new Counts(rs.getLong("clients"), rs.getLong("prospects"), rs.getLong("contacts"),
                     rs.getLong("members"), rs.getLong("pending_invitations"),
                     rs.getLong("active_projects"), rs.getLong("open_tasks"));
+            return new WorkspaceStats(counts, rs.getLong("companies"), rs.getLong("projects"),
+                    rs.getLong("invoices"), rs.getLong("overdue_tasks"), rs.getLong("due_soon_tasks"),
+                    rs.getLong("overdue_invoices"));
         });
 
         List<StageBucket> pipeline = jdbc.query(PIPELINE_SQL, params, (rs, i) -> new StageBucket(
@@ -145,15 +134,10 @@ public class DashboardService {
         List<MonthlyRevenue> revenue = jdbc.query(REVENUE_SQL, params,
                 (rs, i) -> new MonthlyRevenue(rs.getString("month"), rs.getBigDecimal("won")));
 
-        List<Signal> signals = jdbc.queryForObject(SIGNALS_SQL, params, (rs, i) -> signals(
-                rs.getLong("overdue"), rs.getLong("closing_soon"), rs.getLong("stalled")));
-
-        long[] taskSignals = jdbc.queryForObject(TASK_SIGNALS_SQL, params,
-                (rs, i) -> new long[] {rs.getLong("overdue_tasks"), rs.getLong("due_soon_tasks")});
-        signals = new ArrayList<>(signals);
-        addTaskSignals(signals, taskSignals[0], taskSignals[1]);
-        Long overdueInvoices = jdbc.queryForObject(INVOICE_SIGNALS_SQL, params, Long.class);
-        if (overdueInvoices != null && overdueInvoices > 0) {
+        List<Signal> signals = signals(dealStats.overdue(), dealStats.closingSoon(), dealStats.stalled());
+        addTaskSignals(signals, workspace.overdueTasks(), workspace.dueSoonTasks());
+        long overdueInvoices = workspace.overdueInvoices();
+        if (overdueInvoices > 0) {
             signals.add(new Signal("overdue-invoices", "warning",
                     overdueInvoices + (overdueInvoices == 1 ? " invoice is" : " invoices are") + " past due",
                     "Follow up on unpaid invoices.", overdueInvoices));
@@ -163,8 +147,9 @@ public class DashboardService {
                 rs.getString("action"), rs.getString("summary"), rs.getString("full_name"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant()));
 
-        boolean empty = totals[0] == 0 && totals[1] == 0 && totals[2] == 0 && totals[3] == 0 && counts.contacts() == 0;
-        return new DashboardSummary(currency, empty, kpis, counts, pipeline, revenue, signals, activity);
+        boolean empty = workspace.companies() == 0 && dealStats.deals() == 0 && workspace.projects() == 0
+                && workspace.invoices() == 0 && workspace.counts().contacts() == 0;
+        return new DashboardSummary(currency, empty, dealStats.kpis(), workspace.counts(), pipeline, revenue, signals, activity);
     }
 
     private static void addTaskSignals(List<Signal> signals, long overdue, long dueSoon) {

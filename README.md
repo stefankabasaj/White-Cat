@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/White-Cat/actions/workflows/ci.yml)
 
-White Cat OS brings CRM, project delivery and invoicing into one workspace for agencies and consultancies. The AI module can suggest follow-up tasks, but a workspace member must approve a suggestion before it becomes a task.
+White Cat OS is a multi-tenant CRM, project management and invoicing application for agencies and consultancies. Teams can follow a deal from the sales pipeline, assign project tasks and track unpaid invoices. Each organization has its own data, members and permissions.
 
-[Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
+[Engineering review](docs/REVIEW_GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Database model](docs/DATABASE.md) · [Development status](docs/STATUS.md) · [Deployment checklist](docs/DEPLOYMENT.md) · [CI runs](https://github.com/stefankabasaj/White-Cat/actions)
 
 ## Features
 
@@ -27,13 +27,13 @@ Java 21, Spring Boot 4.1, PostgreSQL 16, Flyway, Spring Security, Next.js 16, Ty
 - **Authentication:** short-lived access tokens, hashed rotating refresh tokens in HttpOnly cookies, database-backed membership checks, credential-version revocation after password changes and optional Redis login throttling.
 - **AI with approval:** an LLM provider interface separates model integration from application logic. Proposed tasks require user approval before creation. PostgreSQL tracks monthly request admissions across API instances.
 - **Consistency:** invoice, task and deal mutations use row locks; automation claims and eligibility checks prevent duplicate follow-up tasks for a rule and invoice.
-- **Deployment:** a modular monolith keeps domain boundaries explicit without introducing distributed transaction overhead.
+- **Application structure:** the backend is a modular monolith, with CRM, projects, finance and administration in one deployable API.
 
 The [architecture guide](docs/ARCHITECTURE.md) includes runtime and AI approval diagrams, with notes on the decisions and their limits.
 
 ## Getting started
 
-There is no public hosted demo documented here. The Compose setup provides a local workspace for review without real customer data.
+Use Docker Compose to try the application locally. This repository does not document a public hosted demo.
 
 Requirements: JDK 21, Node.js 22+, Docker and Docker Compose. Maven is provided through the wrapper.
 
@@ -100,7 +100,7 @@ The [dependency security scan](https://github.com/stefankabasaj/White-Cat/action
 
 ## Configuration
 
-See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. The optional AI workspace requires both `ANTHROPIC_API_KEY` and `AI_MODEL`. Choose a supported model ID from your provider account.
+See [`.env.example`](.env.example). Use a JWT secret of at least 32 bytes and enable secure cookies over HTTPS. Set `THROTTLE_MODE=redis` for multiple API instances. The AI workspace is optional. Set both `ANTHROPIC_API_KEY` and `AI_MODEL` to enable the provider. Choose a supported model ID from your provider account. Other workspace features do not require an API key.
 
 ## Repository structure
 
@@ -112,6 +112,6 @@ docs/       Architecture and development status
 
 ## Project status
 
-The application is under development. The [Spring Boot 4 migration CI](https://github.com/stefankabasaj/White-Cat/actions/runs/48451810765) passed 128 Java tests, frontend checks and the Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
+The application is under development. The [CI run at `7693296`](https://github.com/stefankabasaj/White-Cat/actions/runs/48817849301) passed 136 Java tests (44 unit and 92 integration), 44 frontend tests, frontend build checks, the dependency audit and Docker/Chromium smoke tests. Check the current CI run before using the latest revision; broader browser coverage, live AI provider validation and production operational checks remain outstanding. See [development status](docs/STATUS.md) and [architecture](docs/ARCHITECTURE.md).
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)

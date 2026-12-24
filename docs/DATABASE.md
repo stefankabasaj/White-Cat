@@ -1,6 +1,6 @@
 # Database model
 
-The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in migrations V1–V13. They omit most non-key fields and secondary user references for readability.
+The backend uses PostgreSQL and Flyway. The diagrams below describe the principal relationships in the schema, with selected later migrations explained in the text. They omit most non-key fields and secondary user references for readability.
 
 ## Identity and organization
 
@@ -68,6 +68,8 @@ erDiagram
 
 Business relationships use composite foreign keys such as `(organization_id, project_id)` to constrain references to the same tenant. Optional company and project relationships may be cleared on deletion. Application authorization remains necessary for reads and writes; these constraints do not implement row-level security.
 
+V15 introduces a persistent invoice-number counter for each organization, initialized from existing invoices. Allocation is serialized under the organization lock. Deleting an invoice does not release its number for reuse. Historical numbers deleted before the migration cannot be recovered from the invoice table. This is an application sequence, not a guarantee of regulatory invoicing compliance.
+
 ## AI and automations
 
 ```mermaid
@@ -84,5 +86,7 @@ erDiagram
 ```
 
 V11 seeds monthly counters from recorded requests. Each accepted provider call consumes one reservation in the UTC month of admission, including failures. Automation claims are unique per rule and subject. The subject ID is a logical reference, not a foreign key to invoices. The schema and service code govern which actions may be approved and applied.
+
+V14 adds a tenant-scoped audit index ordered by creation time and ID. Audit pages and dashboard activity use the same ordering so records with identical timestamps have a deterministic sequence.
 
 See the [Flyway migrations](../backend/src/main/resources/db/migration/) for exact definitions, including deletion semantics, indexes, checks and fields omitted here. See [architecture](ARCHITECTURE.md) for the request flow.

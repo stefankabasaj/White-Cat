@@ -13,6 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  recovery-fixture:
+    name: PostgreSQL recovery regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check backup and restore fixture
+        run: bash scripts/test-restore-fixture.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-fixture-report
+          path: test-results/restore-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -31,6 +49,20 @@ jobs:
       - run: mvn -B -Pcoverage verify
       - name: Verify coverage report exists
         run: test -s target/site/jacoco/jacoco.xml
+      - name: Stage verified backend package
+        run: |
+          mkdir -p ci-artifacts
+          cp target/white-cat-os-*.jar ci-artifacts/app.jar
+          (cd ci-artifacts && sha256sum app.jar > app.jar.sha256)
+      - name: Upload verified backend package
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-backend-package
+          path: |
+            backend/ci-artifacts/app.jar
+            backend/ci-artifacts/app.jar.sha256
+          if-no-files-found: error
+          retention-days: 1
       - name: Upload backend test reports
         uses: actions/upload-artifact@v4
         if: always()
@@ -88,8 +120,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     needs: [backend, frontend]
+    env:
+      BACKEND_BUILD_TARGET: verified
     steps:
       - uses: actions/checkout@v4
+      - name: Download verified backend package
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-backend-package
+          path: backend/ci-artifacts
+      - name: Verify downloaded backend package
+        run: cd backend/ci-artifacts && sha256sum -c app.jar.sha256
       - run: |
           cp .env.example .env
           sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-only-secret-ci-only-secret-ci-only-secret/' .env
@@ -99,7 +140,7 @@ jobs:
             sleep $((attempt * 15))
           done
       - name: Start the application
-        run: docker compose up -d --wait --wait-timeout 180
+        run: docker compose up -d --no-build --wait --wait-timeout 180
       - name: Check API and frontend
         run: |
           curl --fail --silent --show-error http://localhost:8080/actuator/health
@@ -115,14 +156,40 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Test smoke and recovery helpers
+        run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Concurrent local API smoke test
         run: python scripts/load_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-smoke-report
+          path: |
+            test-results/load-report.json
+            test-results/endurance-report.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Install browser test dependencies
         run: |
           python -m pip install playwright==1.65.3
           python -m playwright install --with-deps chromium
       - name: Browser smoke test
         run: python scripts/browser_smoke.py
+      - name: Verify PostgreSQL restore
+        run: |
+          docker compose stop backend
+          bash scripts/verify-restore.sh --disposable
+      - name: Enforce performance and recovery budgets
+        run: python scripts/quality_gate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restore-verification-report
+          path: |
+            test-results/restore-report.json
+            test-results/quality-gate-report.json
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

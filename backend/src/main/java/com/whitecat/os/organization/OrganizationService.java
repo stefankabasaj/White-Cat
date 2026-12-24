@@ -5,6 +5,7 @@ import com.whitecat.os.common.ApiException;
 import com.whitecat.os.common.CurrentUser;
 import com.whitecat.os.common.Role;
 import com.whitecat.os.common.Texts;
+import java.util.Currency;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,11 @@ public class OrganizationService {
         Organization organization = get(actor.organizationId());
         organization.setName(name.trim());
         if (currency != null) {
+            try {
+                Currency.getInstance(currency);
+            } catch (IllegalArgumentException ex) {
+                throw ApiException.badRequest("INVALID_CURRENCY", "Use a valid ISO 4217 currency code, such as USD or EUR");
+            }
             organization.setCurrency(currency);
         }
         audit.record(organization.getId(), actor.userId(), "organization.updated", "organization",

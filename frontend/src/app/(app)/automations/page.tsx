@@ -88,7 +88,7 @@ export default function AutomationsPage() {
     <>
       <PageHeader
         title="Automations"
-        description="Rules that create work for you. Each rule acts once per invoice, so nothing is ever duplicated."
+        description="Create follow-up tasks for overdue invoices. Each rule can create one task per invoice."
         actions={
           canManage ? (
             <>

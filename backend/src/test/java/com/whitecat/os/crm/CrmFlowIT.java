@@ -191,9 +191,11 @@ class CrmFlowIT extends AbstractIntegrationTest {
         JsonNode summary = read(call(a, get("/api/dashboard/summary"), null));
         assertThat(summary.get("empty").asBoolean()).isFalse();
         assertThat(summary.at("/counts/clients").asInt()).isEqualTo(4);
+        assertThat(summary.at("/counts/activeProjects").asInt()).isPositive();
+        assertThat(summary.at("/counts/openTasks").asInt()).isPositive();
         assertThat(summary.at("/kpis/openDeals").asInt()).isEqualTo(8);
         assertThat(summary.at("/kpis/openPipelineValue").asDouble()).isEqualTo(224500.0);
-        assertThat(summary.get("signals").toString()).contains("overdue-deals");
+        assertThat(summary.get("signals").toString()).contains("overdue-deals", "overdue-tasks", "overdue-invoices");
         assertThat(summary.get("revenueByMonth").size()).isEqualTo(6);
 
         // everything loaded is flagged as an example

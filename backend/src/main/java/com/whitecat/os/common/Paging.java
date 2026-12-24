@@ -5,7 +5,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
-/** Builds safe Pageables: bounded page size and a whitelist of sortable fields. */
+/** Bounds page size and restricts sorting to supported entity properties. */
 public final class Paging {
 
     public static final int MAX_PAGE_SIZE = 100;
@@ -21,14 +21,14 @@ public final class Paging {
                                     Sort.Direction defaultDirection) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        String property = (sort != null && allowedSorts.containsKey(sort)) ? allowedSorts.get(sort) : defaultProperty;
+        String property = sort == null ? defaultProperty : allowedSorts.getOrDefault(sort, defaultProperty);
         Sort.Direction direction = defaultDirection;
         if ("asc".equalsIgnoreCase(dir)) {
             direction = Sort.Direction.ASC;
         } else if ("desc".equalsIgnoreCase(dir)) {
             direction = Sort.Direction.DESC;
         }
-        // id as tiebreaker keeps pagination stable
+        // Use the record ID to break ties between equal sort values.
         return PageRequest.of(safePage, safeSize, Sort.by(direction, property).and(Sort.by(Sort.Direction.ASC, "id")));
     }
 }

@@ -117,6 +117,32 @@ class ProjectFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void concurrentProjectDeletionRecordsOneAuditEvent() throws Exception {
+        Account a = register();
+        String projectId = createProject(a, "Delete once", "ACTIVE").get("id").asText();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> {
+                start.await();
+                return call(a, delete("/api/projects/" + projectId), null)
+                        .andReturn().getResponse().getStatus();
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return call(a, delete("/api/projects/" + projectId), null)
+                        .andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 404);
+        }
+
+        assertThat(jdbc.queryForObject(
+                "select count(*) from audit_log where organization_id = ? and entity_id = cast(? as uuid) and action = 'project.deleted'",
+                Long.class, a.organizationId(), projectId)).isEqualTo(1L);
+    }
+
+    @Test
     void deletingAProjectDeletesItsTasks() throws Exception {
         Account a = register();
         String projectId = createProject(a, "Doomed", "ACTIVE").get("id").asText();

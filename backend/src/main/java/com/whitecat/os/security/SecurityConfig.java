@@ -2,6 +2,7 @@ package com.whitecat.os.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.whitecat.os.config.AppProperties;
+import com.whitecat.os.common.RequestIdFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -47,8 +48,8 @@ public class SecurityConfig {
                 // Cookie-authenticated refresh/logout require a custom header and restrictive CORS.
                 .csrf(csrf -> csrf.disable())
                 .cors(Customizer.withDefaults())
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(e -> e
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, ex) ->
                                 writeProblem(objectMapper, response, HttpStatus.UNAUTHORIZED,
                                         "UNAUTHENTICATED", "Authentication is required"))
@@ -61,7 +62,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService, principalResolver),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, principalResolver, objectMapper),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -78,19 +79,24 @@ public class SecurityConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
         config.setAllowCredentials(true);
+        config.setExposedHeaders(List.of(RequestIdFilter.HEADER));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
         return source;
     }
 
-    private static void writeProblem(ObjectMapper mapper, HttpServletResponse response, HttpStatus status,
+    static void writeProblem(ObjectMapper mapper, HttpServletResponse response, HttpStatus status,
                                      String code, String detail) throws IOException {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", status.getReasonPhrase());
         body.put("status", status.value());
         body.put("detail", detail);
         body.put("code", code);
+        String requestId = RequestIdFilter.currentId();
+        if (requestId != null) {
+            body.put("requestId", requestId);
+        }
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         mapper.writeValue(response.getOutputStream(), body);

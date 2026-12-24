@@ -20,17 +20,18 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID>, JpaSpec
 
     /**
      * Serializes invoice numbering per organization for the rest of the transaction, so two concurrent creates
-     * cannot both compute the same max+1. NO KEY UPDATE does not block inserts that reference the organization.
+     * cannot both advance the counter from the same value. NO KEY UPDATE does not block inserts that reference the organization.
      */
     @Query(value = "select 1 from organizations where id = :orgId for no key update", nativeQuery = true)
     Integer lockNumbering(@Param("orgId") UUID organizationId);
 
-    /** Highest numeric suffix of this organization's INV-nnnn numbers (0 when there are none). */
-    @Query(value = """
-            select coalesce(max(cast(substring(number from 5) as integer)), 0)
-            from invoices where organization_id = :orgId and number ~ '^INV-[0-9]{1,9}$'
-            """, nativeQuery = true)
-    int highestNumber(@Param("orgId") UUID organizationId);
+    // Read and advance the durable counter while holding the organization lock.
+    @Query(value = "select last_invoice_number from organizations where id = :orgId", nativeQuery = true)
+    long lastNumber(@Param("orgId") UUID organizationId);
+
+    @Modifying
+    @Query(value = "update organizations set last_invoice_number = :number where id = :orgId", nativeQuery = true)
+    int advanceNumber(@Param("orgId") UUID organizationId, @Param("number") long number);
 
     /** Items go with their invoice (ON DELETE CASCADE in the schema). */
     @Modifying

@@ -106,6 +106,28 @@ describe("api client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects an in-flight privileged response after a role change", async () => {
+    setSession(session("owner"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const pending = request("/api/audit-log");
+    const downgraded = session("viewer");
+    downgraded.me.role = "VIEWER";
+    setSession(downgraded);
+    finish(json(200, { entries: ["privileged"] }));
+    await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  });
+
+  it("does not replay a mutation after refreshing into a different role", async () => {
+    setSession(session("owner"));
+    const downgraded = session("viewer");
+    downgraded.me.role = "VIEWER";
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(200, downgraded));
+    await expect(request("/api/companies", { method: "POST", body: { name: "Client" } }))
+      .rejects.toMatchObject({ code: "SESSION_CHANGED" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects an old response even after switching back to the original workspace", async () => {
     setSession(session("old"));
     let finish!: (response: Response) => void;
@@ -150,6 +172,51 @@ describe("api client", () => {
     setSession(changed);
     finish(json(400, { detail: "Old workspace details" }));
     await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  });
+
+  it("does not send a request when its signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(request("/api/thing", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh an aborted request that returns 401", async () => {
+    setSession(session("old"));
+    const controller = new AbortController();
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const pending = request("/api/thing", { signal: controller.signal });
+
+    controller.abort();
+    finish(json(401, {}));
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not replay an aborted request after a shared refresh", async () => {
+    setSession(session("old"));
+    const controller = new AbortController();
+    let finish!: (response: Response) => void;
+    let started!: () => void;
+    const refreshing = new Promise<void>((resolve) => { started = resolve; });
+    fetchMock.mockResolvedValueOnce(json(401, {}));
+    fetchMock.mockImplementationOnce(() => {
+      started();
+      return new Promise<Response>((resolve) => { finish = resolve; });
+    });
+    const pending = request("/api/thing", { signal: controller.signal });
+    await refreshing;
+    controller.abort();
+    finish(json(200, session("new")));
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
+    await request("/api/another");
+    expect(fetchMock.mock.calls[2]?.[1]?.headers.Authorization).toBe("Bearer new");
   });
 
   it("shares a single refresh between concurrent 401s", async () => {
@@ -202,6 +269,23 @@ describe("api client", () => {
     fetchMock.mockResolvedValueOnce(json(200, {}));
     await request("/api/thing");
     expect(fetchMock.mock.calls[1]?.[1]?.headers.Authorization).toBe("Bearer replacement");
+  });
+
+  it("refreshes the current session after an obsolete refresh finishes", async () => {
+    setSession(session("old"));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const obsolete = refreshSession();
+    setSession(session("replacement"));
+    fetchMock.mockResolvedValueOnce(json(200, session("fresh")));
+    const current = refreshSession();
+    const concurrent = refreshSession();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    finish(json(200, session("stale")));
+    await expect(obsolete).resolves.toBeNull();
+    await expect(current).resolves.toEqual(session("fresh"));
+    await expect(concurrent).resolves.toEqual(session("fresh"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("retries the refresh once when another tab won the rotation race", async () => {

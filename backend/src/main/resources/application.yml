@@ -5,6 +5,11 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/whitecat}
     username: ${DATABASE_USERNAME:whitecat}
     password: ${DATABASE_PASSWORD:whitecat}
+    hikari:
+      pool-name: WhiteCatHikariPool
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: ${DB_POOL_MIN:2}
+      connection-timeout: ${DB_POOL_TIMEOUT_MS:5000}
   jpa:
     open-in-view: false
     hibernate:
@@ -26,6 +31,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: 2s
+      connect-timeout: 2s
 
 server:
   port: 8080
@@ -53,6 +60,10 @@ app:
     api-key: ${ANTHROPIC_API_KEY:}        # API key and model are both required
     model: ${AI_MODEL:}
     monthly-request-limit: ${AI_MONTHLY_REQUEST_LIMIT:200}
+    requests-per-minute: ${AI_REQUESTS_PER_MINUTE:12}
+    max-concurrent-requests: ${AI_MAX_CONCURRENT_REQUESTS:4}
+    circuit-failure-threshold: ${AI_CIRCUIT_FAILURE_THRESHOLD:3}
+    circuit-cooldown: ${AI_CIRCUIT_COOLDOWN:30s}
 
   automations:
     scheduler-enabled: ${AUTOMATIONS_SCHEDULER_ENABLED:true}
@@ -76,3 +87,7 @@ springdoc:
     enabled: ${OPENAPI_ENABLED:false}
   swagger-ui:
     enabled: ${OPENAPI_ENABLED:false}
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
