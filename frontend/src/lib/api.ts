@@ -26,7 +26,7 @@ let sessionRevision = 0;
 let scopeRevision = 0;
 
 function scopeOf(session: AuthResponse | null): string | null {
-  return session ? `${session.me.user.id}:${session.me.organization.id}` : null;
+  return session ? `${session.me.user.id}:${session.me.organization.id}:${session.me.role}` : null;
 }
 const listeners = new Set<SessionListener>();
 
@@ -47,11 +47,17 @@ export function setSession(session: AuthResponse | null): void {
 }
 
 let inflightRefresh: Promise<AuthResponse | null> | null = null;
+let inflightRefreshRevision = -1;
 
 /** Concurrent callers share the same refresh request. */
 export function refreshSession(): Promise<AuthResponse | null> {
+  const revision = sessionRevision;
+  if (inflightRefresh && inflightRefreshRevision !== revision) {
+    // Wait for the previous cookie rotation to finish, then refresh the current session.
+    return inflightRefresh.then(() => sessionRevision === revision ? refreshSession() : null);
+  }
   if (!inflightRefresh) {
-    const revision = sessionRevision;
+    inflightRefreshRevision = revision;
     inflightRefresh = (async () => {
       try {
         // Another tab may have rotated the cookie. Retry once.
@@ -128,7 +134,7 @@ function send(path: string, options: RequestOptions, auth: boolean): Promise<Res
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     credentials: "same-origin",
-            redirect: "error",
+    redirect: "error",
     cache: "no-store",
     signal: options.signal,
   });
@@ -154,17 +160,20 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  options.signal?.throwIfAborted();
   const auth = options.auth ?? true;
   const originalScope = sessionScope;
   const originalRevision = scopeRevision;
   const ensureScope = () => {
+    options.signal?.throwIfAborted();
     if (auth && originalRevision !== scopeRevision) {
-      throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+      throw new ApiError(409, "SESSION_CHANGED", "Your workspace or permissions changed. Try again.");
     }
   };
 
   const sentToken = accessToken;
   let response = await send(path, options, auth);
+  options.signal?.throwIfAborted();
   if (response.status === 401 && auth) {
     ensureScope();
     // A slower 401 can arrive after another request has already refreshed the token.
@@ -172,10 +181,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       response = await send(path, options, auth);
     } else {
       const refreshed = await refreshSession();
+      options.signal?.throwIfAborted();
       if (refreshed) {
         ensureScope();
         if (originalScope !== scopeOf(refreshed)) {
-          throw new ApiError(409, "SESSION_CHANGED", "Your active workspace changed. Try again.");
+          throw new ApiError(409, "SESSION_CHANGED", "Your workspace or permissions changed. Try again.");
         }
         response = await send(path, options, auth);
       }
@@ -184,6 +194,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   // Do not surface error details from a workspace that is no longer active.
   if (!response.ok) {
     const error = await toApiError(response);
+    options.signal?.throwIfAborted();
     if (auth && originalRevision !== scopeRevision && response.status === 401 && sessionScope === null) {
       throw new ApiError(401, "UNAUTHENTICATED", "Your session has expired. Sign in again.");
     }

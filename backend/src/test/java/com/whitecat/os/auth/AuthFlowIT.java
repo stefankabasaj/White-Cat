@@ -61,6 +61,23 @@ class AuthFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void securityAndValidationErrorsReturnMatchingServerRequestIds() throws Exception {
+        MvcResult unauthorized = mvc.perform(get("/api/me").header("X-Request-Id", "client-spoof"))
+                .andExpect(status().isUnauthorized()).andReturn();
+        String first = unauthorized.getResponse().getHeader("X-Request-Id");
+        assertThat(first).isNotBlank().isNotEqualTo("client-spoof");
+        assertThat(json.readTree(unauthorized.getResponse().getContentAsString()).get("requestId").asText())
+                .isEqualTo(first);
+        MvcResult invalid = mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest()).andReturn();
+        String second = invalid.getResponse().getHeader("X-Request-Id");
+        assertThat(second).isNotBlank().isNotEqualTo(first);
+        assertThat(json.readTree(invalid.getResponse().getContentAsString()).get("requestId").asText())
+                .isEqualTo(second);
+    }
+
+    @Test
     void disablingAnAccountInvalidatesItsExistingAccessToken() throws Exception {
         Account account = register();
         call(account, get("/api/me"), null).andExpect(status().isOk());

@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -36,12 +37,15 @@ public class AiService {
     private final OrganizationService organizations;
     private final TaskService tasks;
     private final AuditService audit;
-    private final TransactionTemplate tx;
+    private final TransactionTemplate transactions;
     private final AiRequestQuota quota;
+    private final AiConcurrencyLimiter limiter;
+    private final AiProviderCircuit circuit;
 
     public AiService(LlmClient llm, AiProperties properties, AiStore store, AiContextService context,
                      ProjectRepository projects, OrganizationService organizations, TaskService tasks,
-                     AuditService audit, TransactionTemplate tx, AiRequestQuota quota) {
+                     AuditService audit, TransactionTemplate transactions, AiRequestQuota quota,
+                     AiConcurrencyLimiter limiter, AiProviderCircuit circuit) {
         this.llm = llm;
         this.properties = properties;
         this.store = store;
@@ -50,8 +54,10 @@ public class AiService {
         this.organizations = organizations;
         this.tasks = tasks;
         this.audit = audit;
-        this.tx = tx;
+        this.transactions = transactions;
         this.quota = quota;
+        this.limiter = limiter;
+        this.circuit = circuit;
     }
 
     public AiStatus status(UUID organizationId) {
@@ -64,31 +70,34 @@ public class AiService {
     }
 
     public AiRequestView ask(CurrentUser actor, String rawPrompt) {
-        UUID orgId = actor.organizationId();
         String prompt = rawPrompt == null ? "" : rawPrompt.strip();
         if (prompt.isEmpty()) {
             throw ApiException.badRequest("EMPTY_PROMPT", "Write a request first");
         }
         if (!llm.configured()) {
-            throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_NOT_CONFIGURED",
                     "The AI workspace is not configured on this server");
         }
-        String data = context.build(orgId, organizations.get(orgId).getCurrency());
-        String user = data + "\n\nRequest:\n" + prompt;
+        return limiter.execute(() -> circuit.execute(() -> completeRequest(actor, prompt)));
+    }
 
-        // Commit the allowance before contacting the provider. A failed or interrupted call
-        // still consumes one request because its upstream cost may be unknown.
+    private AiRequestView completeRequest(CurrentUser actor, String prompt) {
+        UUID orgId = actor.organizationId();
+        String organizationContext = context.build(orgId, organizations.get(orgId).getCurrency());
+        String providerPrompt = organizationContext + "\n\nRequest:\n" + prompt;
+
+        // Reserve quota before the provider call; failed calls may still incur costs.
         quota.reserve(orgId, properties.monthlyRequestLimit());
         LlmResult result;
         try {
-            result = llm.complete(AiContextFormatter.SYSTEM_PROMPT, user);
+            result = llm.complete(AiContextFormatter.SYSTEM_PROMPT, providerPrompt);
         } catch (ApiException e) {
             store.saveFailed(actor, prompt, llm.model(), e.getMessage());
             throw e;
         } catch (RuntimeException e) {
             log.warn("AI request failed unexpectedly: {}", e.getClass().getSimpleName());
             store.saveFailed(actor, prompt, llm.model(), "The AI request failed");
-            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI_UPSTREAM_ERROR",
                     "The AI request failed");
         }
         List<AiProposal> proposals = AiProposals.sanitize(result.actions(),
@@ -104,8 +113,8 @@ public class AiService {
         }
         // Claim and execute in one transaction; record failures after rollback.
         try {
-            tx.executeWithoutResult(status -> {
-                store.decide(actor, actionId, AiActionStatus.APPROVED); // 409 if someone decided first
+            transactions.executeWithoutResult(status -> {
+                store.decide(actor, actionId, AiActionStatus.APPROVED);
                 TaskView task = tasks.create(actor, new TaskRequest(action.getProjectId(), action.getTitle(),
                         action.getDescription(), TaskStatus.TODO, action.getPriority(), null, action.getDueDate()));
                 store.finish(actor, actionId, AiActionStatus.EXECUTED, task.id(), null);
@@ -128,7 +137,7 @@ public class AiService {
     public AiActionView reject(CurrentUser actor, UUID actionId) {
         UUID orgId = actor.organizationId();
         AiAction action = store.requireAction(orgId, actionId);
-        tx.executeWithoutResult(status -> {
+        transactions.executeWithoutResult(status -> {
             store.decide(actor, actionId, AiActionStatus.REJECTED);
             audit.record(orgId, actor.userId(), "ai.action_rejected", "ai_action", actionId,
                     "Rejected AI-proposed task " + action.getTitle());

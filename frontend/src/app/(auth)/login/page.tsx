@@ -31,7 +31,7 @@ export default function LoginPage() {
   return (
     <AuthCard
       title="Sign in"
-      description="Welcome back to White Cat OS."
+      description="Sign in to your organization."
       footer={
         <>
           New here?{" "}

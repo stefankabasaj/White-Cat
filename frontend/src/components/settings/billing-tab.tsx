@@ -42,7 +42,7 @@ export function BillingTab() {
               {used} of {sub.seatLimit} used
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" role="meter" aria-valuenow={used} aria-valuemin={0} aria-valuemax={sub.seatLimit} aria-label="Seats used">
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" role="meter" aria-valuenow={Math.min(used, sub.seatLimit)} aria-valuemin={0} aria-valuemax={sub.seatLimit} aria-valuetext={`${used} of ${sub.seatLimit} seats used`} aria-label="Seats used">
             <div className={ratio >= 1 ? "h-full bg-danger" : "h-full bg-accent"} style={{ width: `${ratio * 100}%` }} />
           </div>
           <p className="mt-1.5 text-xs text-fg-subtle">
@@ -51,7 +51,7 @@ export function BillingTab() {
         </div>
         {sub.currentPeriodEnd ? <p className="text-xs text-fg-subtle">Current period ends {formatDate(sub.currentPeriodEnd)}.</p> : null}
         <p className="rounded-md bg-surface-2 px-3 py-2 text-xs text-fg-muted">
-          Plan changes and payment collection are not implemented yet. Seat limits above are enforced by the server.
+          Seat limits apply to members and pending invitations. Online payments and plan changes are not available yet.
         </p>
       </div>
     </Card>

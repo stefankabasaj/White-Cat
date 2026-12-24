@@ -85,7 +85,9 @@ public class InvoiceService {
         UUID orgId = actor.organizationId();
         validate(orgId, request);
         invoices.lockNumbering(orgId); // released at commit
-        String number = "INV-%04d".formatted(invoices.highestNumber(orgId) + 1);
+        long next = Math.addExact(invoices.lastNumber(orgId), 1);
+        invoices.advanceNumber(orgId, next);
+        String number = String.format(java.util.Locale.ROOT, "INV-%04d", next);
         Invoice invoice = new Invoice(orgId, number, actor.userId(), false);
         invoice.apply(request.companyId(), request.projectId(), request.issueDate(), request.dueDate(),
                 Texts.trimToNull(request.notes()));

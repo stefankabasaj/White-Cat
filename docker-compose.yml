@@ -25,17 +25,24 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    mem_limit: ${APP_MEMORY_LIMIT:-1536m}
+    build:
+      context: ./backend
+      target: ${BACKEND_BUILD_TARGET:-runtime}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     environment:
+      JAVA_GC_LOGGING: ${JAVA_GC_LOGGING:-}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-whitecat}
       DATABASE_USERNAME: ${POSTGRES_USER:-whitecat}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_POOL_MIN: ${DB_POOL_MIN:-2}
+      DB_POOL_TIMEOUT_MS: ${DB_POOL_TIMEOUT_MS:-5000}
       REDIS_HOST: redis
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -base64 48)}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -47,6 +54,10 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_MONTHLY_REQUEST_LIMIT: ${AI_MONTHLY_REQUEST_LIMIT:-200}
+      AI_REQUESTS_PER_MINUTE: ${AI_REQUESTS_PER_MINUTE:-12}
+      AI_MAX_CONCURRENT_REQUESTS: ${AI_MAX_CONCURRENT_REQUESTS:-4}
+      AI_CIRCUIT_FAILURE_THRESHOLD: ${AI_CIRCUIT_FAILURE_THRESHOLD:-3}
+      AI_CIRCUIT_COOLDOWN: ${AI_CIRCUIT_COOLDOWN:-30s}
       AUTOMATIONS_SCHEDULER_ENABLED: ${AUTOMATIONS_SCHEDULER_ENABLED:-true}
     ports:
       - "127.0.0.1:8080:8080"

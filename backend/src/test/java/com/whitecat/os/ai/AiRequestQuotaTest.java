@@ -15,12 +15,20 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 class AiRequestQuotaTest {
 
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
-    private final AiRequestQuota quota = new AiRequestQuota(jdbc);
+    private final AiRequestQuota quota = new AiRequestQuota(jdbc, 12);
 
     @Test
     void disabledAllowanceDoesNotCreateAReservation() {
         assertThatThrownBy(() -> quota.reserve(UUID.randomUUID(), 0)).isInstanceOf(ApiException.class);
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void rejectedShortWindowHasSpecificErrorCode() {
+        when(jdbc.update(anyString(), anyMap())).thenReturn(1, 0);
+        assertThatThrownBy(() -> quota.reserve(UUID.randomUUID(), 200))
+                .isInstanceOfSatisfying(ApiException.class, e ->
+                        org.assertj.core.api.Assertions.assertThat(e.getCode()).isEqualTo("AI_RATE_LIMIT"));
     }
 
     @Test

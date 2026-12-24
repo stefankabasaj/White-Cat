@@ -7,6 +7,8 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -66,6 +68,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "The request conflicts with existing data", null);
     }
 
+    @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
+    public ResponseEntity<Object> handleUnavailable(RuntimeException ex) {
+        log.warn("Database or backing service unavailable: {}", ex.getClass().getSimpleName());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE",
+                "The service is temporarily unavailable", null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);
@@ -78,6 +87,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
         pd.setTitle(status.getReasonPhrase());
         pd.setProperty("code", code);
+        String requestId = RequestIdFilter.currentId();
+        if (requestId != null) {
+            pd.setProperty("requestId", requestId);
+        }
         if (errors != null) {
             pd.setProperty("errors", errors);
         }

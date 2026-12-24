@@ -97,7 +97,7 @@ public class AutomationService {
     public PageResponse<RunView> runs(UUID organizationId, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
-        MapSqlParameterSource p = new MapSqlParameterSource("org", organizationId)
+        MapSqlParameterSource parameters = new MapSqlParameterSource("org", organizationId)
                 .addValue("limit", safeSize).addValue("offset", (long) safePage * safeSize);
         List<RunView> items = jdbc.query("""
                 select u.id, u.rule_id, r.name as rule_name, u.subject_label, u.task_id, t.title as task_title,
@@ -107,7 +107,7 @@ public class AutomationService {
                 left join tasks t on t.organization_id = u.organization_id and t.id = u.task_id
                 where u.organization_id = :org
                 order by u.created_at desc, u.id limit :limit offset :offset
-                """, p, (rs, i) -> new RunView(rs.getObject("id", UUID.class), rs.getObject("rule_id", UUID.class),
+                """, parameters, (rs, i) -> new RunView(rs.getObject("id", UUID.class), rs.getObject("rule_id", UUID.class),
                 rs.getString("rule_name"), rs.getString("subject_label"), rs.getObject("task_id", UUID.class),
                 rs.getString("task_title"), instant(rs.getTimestamp("created_at"))));
         Long total = jdbc.queryForObject("select count(*) from automation_runs where organization_id = :org",
@@ -125,25 +125,25 @@ public class AutomationService {
         return found.get(0);
     }
 
-    private TaskPriority validate(UUID organizationId, RuleRequest r) {
-        if (!projects.existsByIdAndOrganizationId(r.projectId(), organizationId)) {
+    private TaskPriority validate(UUID organizationId, RuleRequest request) {
+        if (!projects.existsByIdAndOrganizationId(request.projectId(), organizationId)) {
             throw ApiException.badRequest("INVALID_PROJECT", "The selected project does not exist");
         }
         try {
-            return TaskPriority.valueOf(r.taskPriority());
+            return TaskPriority.valueOf(request.taskPriority());
         } catch (IllegalArgumentException e) {
             throw ApiException.badRequest("INVALID_PRIORITY", "Priority must be LOW, MEDIUM or HIGH");
         }
     }
 
-    private static MapSqlParameterSource params(UUID orgId, RuleRequest r, TaskPriority priority) {
-        return new MapSqlParameterSource("org", orgId).addValue("name", r.name().trim())
-                .addValue("enabled", r.enabled()).addValue("days", r.minDaysOverdue())
-                .addValue("project", r.projectId()).addValue("title", r.taskTitle().trim())
+    private static MapSqlParameterSource params(UUID orgId, RuleRequest request, TaskPriority priority) {
+        return new MapSqlParameterSource("org", orgId).addValue("name", request.name().trim())
+                .addValue("enabled", request.enabled()).addValue("days", request.minDaysOverdue())
+                .addValue("project", request.projectId()).addValue("title", request.taskTitle().trim())
                 .addValue("priority", priority.name());
     }
 
-    private static Instant instant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
+    private static Instant instant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
     }
 }

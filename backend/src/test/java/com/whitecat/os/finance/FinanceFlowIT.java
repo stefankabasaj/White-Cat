@@ -63,6 +63,19 @@ class FinanceFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void deletedInvoiceNumbersAreNeverReallocated() throws Exception {
+        Account owner = register();
+        String today = LocalDate.now().toString();
+        JsonNode first = createInvoice(owner, today, today, 1, 10);
+        call(owner, delete("/api/invoices/" + first.get("id").asText()), null)
+                .andExpect(status().isNoContent());
+
+        JsonNode next = createInvoice(owner, today, today, 1, 10);
+        assertThat(first.get("number").asText()).isEqualTo("INV-0001");
+        assertThat(next.get("number").asText()).isEqualTo("INV-0002");
+    }
+
+    @Test
     void statusWorkflowStampsPaymentAndRejectsInvalidTransitions() throws Exception {
         Account a = register();
         String id = createInvoice(a, LocalDate.now().toString(), LocalDate.now().plusDays(7).toString(), 1, 100)

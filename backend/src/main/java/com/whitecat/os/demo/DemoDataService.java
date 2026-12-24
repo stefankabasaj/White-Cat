@@ -193,6 +193,7 @@ public class DemoDataService {
     @Transactional
     public DemoStatus load(CurrentUser actor) {
         UUID org = actor.organizationId();
+        invoices.lockNumbering(org);
         if (companies.countByOrganizationIdAndDemoTrue(org) > 0) {
             throw ApiException.conflict("DEMO_ALREADY_LOADED", "Example data is already loaded");
         }
@@ -260,10 +261,11 @@ public class DemoDataService {
                 tasks.save(task);
             }
         }
-        invoices.lockNumbering(org);
-        int nextNumber = invoices.highestNumber(org) + 1;
+        long previousNumber = invoices.lastNumber(org);
+        invoices.advanceNumber(org, Math.addExact(previousNumber, INVOICES.size()));
+        long nextNumber = previousNumber + 1;
         for (InvoiceSeed seed : INVOICES) {
-            Invoice invoice = new Invoice(org, "INV-%04d".formatted(nextNumber++), actor.userId(), true);
+            Invoice invoice = new Invoice(org, String.format(Locale.ROOT, "INV-%04d", nextNumber++), actor.userId(), true);
             invoice.apply(companyByName.get(seed.company()).getId(), projectByName.get(seed.project()).getId(),
                     LocalDate.now().minusDays(seed.issuedDaysAgo()), LocalDate.now().plusDays(seed.dueInDays()),
                     "Example data: this is a fictional invoice.");
@@ -289,6 +291,7 @@ public class DemoDataService {
     @Transactional
     public DemoStatus remove(CurrentUser actor) {
         UUID org = actor.organizationId();
+        invoices.lockNumbering(org);
         // Delete dependent sample rows first; preserve real records.
         invoices.deleteDemo(org); // line items go with their invoice (ON DELETE CASCADE)
         expenses.deleteDemo(org);

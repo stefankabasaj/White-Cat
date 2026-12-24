@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,10 +19,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 @Import(FakeLlmConfig.class)
 class AiFlowIT extends AbstractIntegrationTest {
+
+    @Autowired AiConcurrencyLimiter limiter;
 
     private String createProject(Account who, String name) throws Exception {
         return read(call(who, post("/api/projects"), Map.of("name", name, "status", "ACTIVE"))
@@ -143,6 +147,27 @@ class AiFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void roleRevokedDuringProviderCallPreventsSavingAndReturningAnswer() throws Exception {
+        Account owner = register();
+        String email = uniqueEmail();
+        Account member = acceptAsNewUser(invite(owner, email, "MEMBER"), email);
+
+        FakeLlmConfig.NEXT.set(() -> {
+            try {
+                call(owner, patch("/api/organization/members/" + member.userId()), Map.of("role", "VIEWER"))
+                        .andExpect(status().isOk());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return new LlmResult("Privileged response", List.of(), 100, 40);
+        });
+
+        call(member, post("/api/ai/requests"), Map.of("prompt", "Plan my work"))
+                .andExpect(status().isForbidden());
+        assertThat(read(call(owner, get("/api/ai/requests"), null)).get("totalItems").asInt()).isZero();
+    }
+
+    @Test
     void viewersCanReadHistoryButNotAskOrDecide() throws Exception {
         Account owner = register();
         String projectId = createProject(owner, "Alpha");
@@ -201,6 +226,26 @@ class AiFlowIT extends AbstractIntegrationTest {
         call(a, post("/api/ai/requests"), Map.of("prompt", "x".repeat(4001))).andExpect(status().isBadRequest());
 
         assertThat(FakeLlmConfig.CALLS.get()).isEqualTo(before);
+    }
+
+    @Test
+    void saturatedAiDoesNotConsumeQuotaOrCallProvider() throws Exception {
+        Account account = register();
+        int calls = FakeLlmConfig.CALLS.get();
+        limiter.execute(() -> limiter.execute(() -> limiter.execute(() -> limiter.execute(() -> {
+            try {
+                call(account, post("/api/ai/requests"), Map.of("prompt", "Plan"))
+                        .andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.code").value("AI_BUSY"));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return null;
+        }))));
+        assertThat(FakeLlmConfig.CALLS.get()).isEqualTo(calls);
+        assertThat(read(call(account, get("/api/ai/status"), null)).get("usedThisMonth").asLong()).isZero();
+        answer("Recovered");
+        assertThat(ask(account, "Plan").get("reply").asText()).isEqualTo("Recovered");
     }
 
     @Test
