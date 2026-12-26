@@ -16,3 +16,10 @@ backend/ci-artifacts/
 *.tsbuildinfo
 .idea/
 .vscode/
+
+# Local runtime and operating-system artifacts
+*.log
+.DS_Store
+Thumbs.db
+*.iml
+.vercel/
